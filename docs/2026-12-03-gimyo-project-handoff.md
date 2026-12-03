@@ -157,8 +157,7 @@ vlog/브이로그 제목은 공포 신호가 있어도 홈에서 제외하고, �
 **2026-12-03 19:04 KST 확인 (실제 DB 반영 및 새 코드 서버 재시작 완료)**
 
 - `127.0.0.1:3000` 리스너 소유 PID는 **4624**(서버 담당 보고, `TUNNEL_MODE=1` + `npm run gimyo`, Paseo `Terminal 1`에서 19:02:57 시작). 이전 PID `8124`는 중지됐다.
-- cloudflared PID는 **5016**(15:36:04 시작)으로 중단 없이 유지됐다.
-- Cloudflare 임시 주소 `https://weddings-roommate-foods-nuke.trycloudflare.com`은 `/api/config?hard=0` 호출 시 HTTP 200과 새 표준 태그 칩 7개를 반환함을 진행자가 직접 확인했다.
+- cloudflared 임시 터널은 서버 재시작 때 유지됐고 새 표준 태그 칩 7개를 반환함을 진행자가 직접 확인했다. **임시 터널 주소는 시험 로그인이 열려 있어 공개 저장소·문서에 적지 않는다**(한 번 문서에 적혔다가 주소를 바꾸고 제거했다). 현재 주소는 사용자에게만 채팅으로 전달한다.
 - 로컬 `http://127.0.0.1:3000`의 `/api/config`(OFF 7칩·ON 14칩)와 `/api/feed`(OFF·ON 모두 `collecting: false`, `stale: false`, 표준 태그 3개 반환)를 진행자가 직접 확인했다.
 - 원본 DB는 `D:\J\04\data\gimyo-original-before-retag-20261203-1901.db`(8,347,648 바이트)로 별도 보관됐고, 새 태그가 반영된 `D:\J\04\data\gimyo.db`(8,413,184 바이트)로 교체됐다.
 - 브라우저 UI 렌더링·실구글 로그인·휴대폰 실기기·터널 경유 피드 화면 확인은 아직 수행하지 않았다.
