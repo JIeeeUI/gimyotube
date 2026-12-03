@@ -1,0 +1,5 @@
+{
+  "name": "youtube-highlight-finder",
+  "private": true,
+  "scripts": { "start": "node server.js", "test": "node --test", "gimyo": "node --env-file-if-exists=.env gimyo/server.js" }
+}

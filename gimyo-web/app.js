@@ -1,0 +1,4323 @@
+(function () {
+  'use strict';
+
+  var TOAST_DURATION_MS = 6000;
+  var MYPAGE_TABS = ['info', 'bookmarks', 'channels'];
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  var API = window.GimyoApi;
+  var TAG_SELECTOR = window.GimyoTagSelector;
+  var FEED_PAGER = window.GimyoFeedPager;
+
+  var TIME_TOKEN_RE = /\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b/g;
+  var LINK_BLOCK_RE = /https?:\/\/|www\./i;
+  var YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  var THUMB_ID_RE = /^[A-Za-z0-9_-]{6,20}$/;
+  var MAX_PICK_COMMENT_LENGTH = 200;
+  var MAX_FEATURED_TAGS = 12;
+  var COMMENT_LIMIT_CARD = 110;
+  var COMMENT_LIMIT_DETAIL = 220;
+  var COMMENT_LIMIT_BUCKET = 120;
+  var DEFAULT_FEATURED_TAGS = ['공포', '괴담', '미스테리'];
+  var DEFAULT_FEED_POLL_MS = 20000;
+  var DEFAULT_COLLECTING_NOTICE = '영상을 처음 불러오는 중이에요. 몇 분 걸릴 수 있어요.';
+  var HARD_MODE_STORAGE_KEY = 'gimyo_hard_mode_v1';
+  var PICK_COLLAPSED_STORAGE_KEY = 'gimyo_pick_collapsed_v1';
+  var HARD_MODE_DESC_OFF = '사건·실화 위주로 보여요. 귀신·공포 영상은 숨겨요.';
+  var HARD_MODE_DESC_ON = '귀신·공포 영상까지 모두 보여요.';
+  var SEED_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+  function getTodayKstDateString() {
+    var kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    var y = kst.getUTCFullYear();
+    var m = kst.getUTCMonth() + 1;
+    var d = kst.getUTCDate();
+    return y + '-' + (m < 10 ? '0' + m : String(m)) + '-' + (d < 10 ? '0' + d : String(d));
+  }
+
+  function readHardModeStorage() {
+    try {
+      return window.localStorage.getItem(HARD_MODE_STORAGE_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function writeHardModeStorage(enabled) {
+    try {
+      window.localStorage.setItem(HARD_MODE_STORAGE_KEY, enabled ? '1' : '0');
+    } catch (e) {
+      // 저장 불가 환경 무시
+    }
+  }
+
+  function readTodayPickCollapsedStorage() {
+    try {
+      var raw = window.localStorage.getItem(PICK_COLLAPSED_STORAGE_KEY);
+      if (!raw) {
+        return false;
+      }
+      var parsed = JSON.parse(raw);
+      return Boolean(parsed && parsed.collapsed === true && parsed.date === getTodayKstDateString());
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function writeTodayPickCollapsedStorage(collapsed) {
+    try {
+      if (collapsed) {
+        window.localStorage.setItem(PICK_COLLAPSED_STORAGE_KEY, JSON.stringify({
+          date: getTodayKstDateString(),
+          collapsed: true
+        }));
+      } else {
+        window.localStorage.removeItem(PICK_COLLAPSED_STORAGE_KEY);
+      }
+    } catch (e) {
+      // 저장 불가 환경 무시
+    }
+  }
+
+  function createSessionFeedSeed() {
+    var out = '';
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      var bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      for (var i = 0; i < bytes.length; i += 1) {
+        out += SEED_ALPHABET.charAt(bytes[i] % SEED_ALPHABET.length);
+      }
+      return out;
+    }
+    for (var j = 0; j < 16; j += 1) {
+      out += SEED_ALPHABET.charAt(Math.floor(Math.random() * SEED_ALPHABET.length));
+    }
+    return out;
+  }
+
+  var SESSION_FEED_SEED = createSessionFeedSeed();
+
+  var serverState = {
+    config: null,
+    configError: null,
+    user: null,
+    myState: {
+      bookmarks: [],
+      myChannels: [],
+      blockedChannels: []
+    },
+    myStateLoading: false,
+    myStateError: null,
+    allVideos: [],
+    feedVideos: [],
+    tags: DEFAULT_FEATURED_TAGS.map(function (t) { return '#' + t; }),
+    feedFetchedAt: null,
+    feedStale: false,
+    feedCollecting: false,
+    feedNotice: null,
+    feedLoading: true,
+    feedError: null,
+    picks: {
+      loading: true,
+      error: null,
+      date: null,
+      pair: null,
+      picks: {},
+      myPick: null,
+      featured: {},
+      youtube: {},
+      reportedIds: {}
+    },
+    detailCache: {},
+    detailLoading: false,
+    detailError: null,
+    detailErrorCode: null,
+    authBusy: false
+  };
+
+  var configRequestSeq = 0;
+  var feedPollTimerId = null;
+  var feedSentinelObserver = null;
+  var feedPagerState = FEED_PAGER
+    ? FEED_PAGER.createInitialState()
+    : {
+      videos: [],
+      serverOffset: 0,
+      hasMore: false,
+      hasAppendedMore: false,
+      loadingInitial: false,
+      loadingMore: false,
+      initialError: null,
+      loadMoreError: null,
+      generation: 0,
+      collecting: false,
+      stale: false,
+      fetchedAt: null,
+      notice: null
+    };
+  var detailRequestSeq = 0;
+  var myStateRequestSeq = 0;
+  var picksRequestSeq = 0;
+  var gsiLoading = false;
+  var gsiInitializedClientId = null;
+
+  function normalizeChannelKey(name) {
+    return String(name || '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+  }
+
+  function formatSecondsToTime(totalSeconds) {
+    var sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+    if (h > 0) {
+      return h + ':' + pad(m) + ':' + pad(s);
+    }
+    return pad(m) + ':' + pad(s);
+  }
+
+  function parseTimeToSeconds(timeStr) {
+    var parts = String(timeStr || '').split(':').map(function (n) { return parseInt(n, 10); });
+    if (parts.some(function (n) { return isNaN(n) || n < 0; })) {
+      return 0;
+    }
+    if (parts.length === 2) {
+      return parts[0] * 60 + parts[1];
+    }
+    if (parts.length === 3) {
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+    return 0;
+  }
+
+  function normalizeTagKey(tag) {
+    return String(tag || '').trim().replace(/^#+/, '').trim().toLowerCase();
+  }
+
+  function formatTagLabel(tag) {
+    var cleaned = String(tag || '').trim().replace(/^#+/, '').trim();
+    if (!cleaned) {
+      return '';
+    }
+    return '#' + cleaned;
+  }
+
+  function getYouTubeVideoId(video) {
+    if (!video) {
+      return null;
+    }
+    if (typeof video.youtubeId === 'string' && video.youtubeId.trim()) {
+      return video.youtubeId.trim();
+    }
+    if (typeof video.id === 'string' && YOUTUBE_ID_RE.test(video.id.trim())) {
+      return video.id.trim();
+    }
+    return null;
+  }
+
+  function normalizeServerComment(raw) {
+    var text = raw && typeof raw.text === 'string' ? raw.text : '';
+    var rawLinks = raw && Array.isArray(raw.timeLinks) ? raw.timeLinks : [];
+    var timeLinks = rawLinks
+      .map(function (sec) { return Number(sec); })
+      .filter(function (sec) { return isFinite(sec) && sec >= 0; });
+    return {
+      id: raw && raw.id !== undefined ? String(raw.id) : '',
+      text: text,
+      timeLinks: timeLinks
+    };
+  }
+
+  function normalizeServerVideo(raw) {
+    if (!raw || typeof raw !== 'object') {
+      return null;
+    }
+    var id = String(raw.id || '').trim();
+    var channelName = String(raw.channelName || raw.channel || '').trim();
+    var durationSec = typeof raw.durationSec === 'number' && isFinite(raw.durationSec) && raw.durationSec >= 0
+      ? Math.floor(raw.durationSec)
+      : 0;
+    var seenTags = new Set();
+    var tags = (Array.isArray(raw.tags) ? raw.tags : [])
+      .map(formatTagLabel)
+      .filter(function (t) {
+        var key = normalizeTagKey(t);
+        if (!t || !key) {
+          return false;
+        }
+        if (seenTags.has(key)) {
+          return false;
+        }
+        seenTags.add(key);
+        return true;
+      });
+    var comments = (Array.isArray(raw.comments) ? raw.comments : []).map(normalizeServerComment);
+
+    return {
+      id: id,
+      youtubeId: getYouTubeVideoId(raw),
+      title: String(raw.title || ''),
+      channelId: String(raw.channelId || ''),
+      channelName: channelName,
+      channel: channelName,
+      durationSec: durationSec,
+      duration: formatSecondsToTime(durationSec),
+      publishedAt: typeof raw.publishedAt === 'string' ? raw.publishedAt : null,
+      tags: tags,
+      comments: comments,
+      noTimestampNote: Boolean(raw.noTimestampNote)
+    };
+  }
+
+  function normalizeFeaturedTags(rawTags) {
+    if (rawTags === undefined || rawTags === null) {
+      return DEFAULT_FEATURED_TAGS.map(formatTagLabel);
+    }
+    var source = Array.isArray(rawTags) ? rawTags : [];
+    var seen = new Set();
+    var list = [];
+    source.forEach(function (t) {
+      var cleaned = String(t || '').trim().replace(/^#+/, '').trim();
+      if (!cleaned) {
+        return;
+      }
+      var key = cleaned.toLowerCase();
+      if (!seen.has(key) && list.length < MAX_FEATURED_TAGS) {
+        seen.add(key);
+        list.push(formatTagLabel(cleaned));
+      }
+    });
+    return list;
+  }
+
+  function isHardTagTextForUi(tag) {
+    if (TAG_SELECTOR && typeof TAG_SELECTOR.isHardTagText === 'function') {
+      return TAG_SELECTOR.isHardTagText(tag);
+    }
+    return false;
+  }
+
+  function selectCardTagsForVideo(video) {
+    if (TAG_SELECTOR && typeof TAG_SELECTOR.selectCardTags === 'function') {
+      return TAG_SELECTOR.selectCardTags(video, { hardMode: Boolean(uiState.hardMode) });
+    }
+    return [];
+  }
+
+  function buildYouTubeUrl(video, timeStr) {
+    var seconds = parseTimeToSeconds(timeStr);
+    var ytId = getYouTubeVideoId(video);
+    var baseUrl;
+    if (ytId) {
+      baseUrl = 'https://www.youtube.com/watch?v=' + encodeURIComponent(ytId);
+    } else {
+      var query = video ? String(video.title || '') : '';
+      baseUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
+    }
+    if (seconds > 0) {
+      return baseUrl + '&t=' + encodeURIComponent(String(seconds) + 's');
+    }
+    return baseUrl;
+  }
+
+  function getCommentText(comment) {
+    if (typeof comment === 'string') {
+      return comment;
+    }
+    return comment && typeof comment.text === 'string' ? comment.text : '';
+  }
+
+  function isLoggedIn() {
+    return Boolean(serverState.user);
+  }
+
+  function isAdminUser() {
+    return Boolean(serverState.user && serverState.user.isAdmin === true);
+  }
+
+  var uiState = {
+    view: 'home', // 'home' | 'detail' | 'mypage'
+    mypageTab: 'info', // 'info' | 'bookmarks' | 'channels'
+    detailSource: 'home', // 'home' | 'bookmarks'
+    activeTag: null,
+    hardMode: readHardModeStorage(),
+    todayPickCollapsed: readTodayPickCollapsedStorage(),
+    confirmAdminHideKey: null,
+    adminHideBusyId: null,
+    detailVideoId: null,
+    detailTime: '00:00',
+    detailCommentMode: 'links',
+    detailCommentsCollapsed: false,
+    detailSidebarCollapsed: false,
+    autoPlayNext: true,
+    pendingAutoStart: false,
+    channelFeedback: '',
+    pickCommentFeedback: {}
+  };
+
+  var toastTimerId = null;
+  var lastHiddenUndo = null;
+  var scrollTopRafId = null;
+
+  // YouTube IFrame Player API 상태
+  var ytApiLoading = false;
+  var ytApiReady = false;
+  var ytPlayer = null;
+  var ytPlayerVideoId = null;
+  var isPlayerMoreThanHalfVisible = false;
+  var playerVisibilityObserver = null;
+
+  var els = {
+    brandHomeBtn: document.getElementById('brand-home-btn'),
+    openMypageBtn: document.getElementById('open-mypage-btn'),
+
+    viewHome: document.getElementById('view-home'),
+    viewDetail: document.getElementById('view-detail'),
+    viewMypage: document.getElementById('view-mypage'),
+
+    hardModeSwitch: document.getElementById('hard-mode-switch'),
+    hardModeDesc: document.getElementById('hard-mode-desc'),
+    hardModeStateText: document.getElementById('hard-mode-state-text'),
+    tagSection: document.querySelector('.tag-section'),
+    tagList: document.getElementById('tag-list'),
+    activeTagBar: document.getElementById('active-tag-bar'),
+    activeTagLabel: document.getElementById('active-tag-label'),
+    clearTagBtn: document.getElementById('clear-tag-btn'),
+    toggleTodayPickBtn: document.getElementById('toggle-today-pick-btn'),
+    todayPickBody: document.getElementById('today-pick-body'),
+    todayAnonNote: document.getElementById('today-anon-note'),
+    todayPairGrid: document.getElementById('today-pair-grid'),
+    feedHeading: document.getElementById('feed-heading'),
+    feedModeBadge: document.getElementById('feed-mode-badge'),
+    feedStatusNotice: document.getElementById('feed-status-notice'),
+    homeVideoList: document.getElementById('home-video-list'),
+    feedLoadMoreSentinel: document.getElementById('feed-load-more-sentinel'),
+    feedLoadMoreStatus: document.getElementById('feed-load-more-status'),
+
+    detailBackBtn: document.getElementById('detail-back-btn'),
+    detailBookmarkBtn: document.getElementById('detail-bookmark-btn'),
+    detailBookmarkLabel: document.getElementById('detail-bookmark-label'),
+    detailYouTubeLink: document.getElementById('detail-youtube-link'),
+    detailNextBtn: document.getElementById('detail-next-btn'),
+    detailErrorBox: document.getElementById('detail-error-box'),
+    detailErrorMessage: document.getElementById('detail-error-message'),
+    detailRetryBtn: document.getElementById('detail-retry-btn'),
+    detailLayout: document.getElementById('detail-layout'),
+    sidebarHeading: document.getElementById('sidebar-heading'),
+    toggleSidebarBtn: document.getElementById('toggle-sidebar-btn'),
+    detailSidebarList: document.getElementById('detail-sidebar-list'),
+    detailPlayerStage: document.getElementById('detail-player-stage'),
+    detailPlayerPlaceholder: document.getElementById('detail-player-placeholder'),
+    detailPlaceholderLabel: document.getElementById('detail-placeholder-label'),
+    detailYtHost: document.getElementById('detail-yt-host'),
+    detailSelectedTime: document.getElementById('detail-selected-time'),
+    autoplayNextToggle: document.getElementById('autoplay-next-toggle'),
+    detailPlaybackNotice: document.getElementById('detail-playback-notice'),
+    detailTitle: document.getElementById('detail-title'),
+    detailChannel: document.getElementById('detail-channel'),
+    detailDuration: document.getElementById('detail-duration'),
+    detailTags: document.getElementById('detail-tags'),
+    detailCommentsSection: document.getElementById('detail-comments-section'),
+    modeLinksBtn: document.getElementById('mode-links-btn'),
+    modeBucketsBtn: document.getElementById('mode-buckets-btn'),
+    detailTimelinePanel: document.getElementById('detail-timeline-panel'),
+    detailTimelineBars: document.getElementById('detail-timeline-bars'),
+    detailTimelineEnd: document.getElementById('detail-timeline-end'),
+    detailBucketsGrid: document.getElementById('detail-buckets-grid'),
+    commentsListHeading: document.getElementById('comments-list-heading'),
+    toggleCommentsBtn: document.getElementById('toggle-comments-btn'),
+    detailNoTimestampNote: document.getElementById('detail-no-timestamp-note'),
+    detailCommentsBody: document.getElementById('detail-comments-body'),
+
+    mypageBackBtn: document.getElementById('mypage-back-btn'),
+    mypageTablist: document.getElementById('mypage-tablist'),
+    mypageTabButtons: document.querySelectorAll('.mypage-tab-btn'),
+    mypagePanels: document.getElementById('mypage-panels'),
+    panelInfo: document.getElementById('panel-mypage-info'),
+    panelBookmarks: document.getElementById('panel-mypage-bookmarks'),
+    panelChannels: document.getElementById('panel-mypage-channels'),
+
+    infoLoggedOutView: document.getElementById('info-logged-out-view'),
+    googleSigninSection: document.getElementById('google-signin-section'),
+    googleGsiBtn: document.getElementById('google-gsi-btn'),
+    devLoginSection: document.getElementById('dev-login-section'),
+    devLoginForm: document.getElementById('dev-login-form'),
+    devLoginEmail: document.getElementById('dev-login-email'),
+    devLoginSubmit: document.getElementById('dev-login-submit'),
+    authUnconfiguredSection: document.getElementById('auth-unconfigured-section'),
+    authNotice: document.getElementById('auth-notice'),
+    infoLoggedInView: document.getElementById('info-logged-in-view'),
+    authModeBadge: document.getElementById('auth-mode-badge'),
+    authUserEmail: document.getElementById('auth-user-email'),
+    authLoggedInActions: document.getElementById('auth-logged-in-actions'),
+    logoutBtn: document.getElementById('logout-btn'),
+    withdrawBtn: document.getElementById('withdraw-btn'),
+    withdrawConfirmBox: document.getElementById('withdraw-confirm-box'),
+    withdrawConfirmYes: document.getElementById('withdraw-confirm-yes'),
+    withdrawConfirmNo: document.getElementById('withdraw-confirm-no'),
+    authLoggedInNotice: document.getElementById('auth-logged-in-notice'),
+
+    bookmarksLockedView: document.getElementById('bookmarks-locked-view'),
+    bookmarksGoInfoBtn: document.getElementById('bookmarks-go-info-btn'),
+    bookmarksUnlockedView: document.getElementById('bookmarks-unlocked-view'),
+    bookmarksHeading: document.getElementById('bookmarks-heading'),
+    playBookmarksStartBtn: document.getElementById('play-bookmarks-start-btn'),
+    bookmarksList: document.getElementById('bookmarks-list'),
+
+    channelsLockedView: document.getElementById('channels-locked-view'),
+    channelsGoInfoBtn: document.getElementById('channels-go-info-btn'),
+    channelsUnlockedView: document.getElementById('channels-unlocked-view'),
+    channelFeedback: document.getElementById('channel-feedback'),
+    addMyChannelForm: document.getElementById('add-my-channel-form'),
+    myChannelInput: document.getElementById('my-channel-input'),
+    myChannelsList: document.getElementById('my-channels-list'),
+    addBlockedChannelForm: document.getElementById('add-blocked-channel-form'),
+    blockedChannelInput: document.getElementById('blocked-channel-input'),
+    blockedChannelsList: document.getElementById('blocked-channels-list'),
+    resetStateBtn: document.getElementById('reset-state-btn'),
+    resetConfirmBox: document.getElementById('reset-confirm-box'),
+    resetConfirmYes: document.getElementById('reset-confirm-yes'),
+    resetConfirmNo: document.getElementById('reset-confirm-no'),
+
+    appFooterNote: document.getElementById('app-footer-note'),
+    scrollTopBtn: document.getElementById('scroll-top-btn'),
+    hideToast: document.getElementById('hide-toast'),
+    hideToastMessage: document.getElementById('hide-toast-message'),
+    hideToastUndo: document.getElementById('hide-toast-undo')
+  };
+
+  function clearElement(el) {
+    while (el.firstChild) {
+      el.removeChild(el.firstChild);
+    }
+  }
+
+  function resetMyState() {
+    serverState.myState = {
+      bookmarks: [],
+      myChannels: [],
+      blockedChannels: []
+    };
+    serverState.myStateLoading = false;
+    serverState.myStateError = null;
+    uiState.confirmAdminHideKey = null;
+    uiState.adminHideBusyId = null;
+  }
+
+  function isChannelBlocked(channelId, channelName) {
+    if (!isLoggedIn()) {
+      return false;
+    }
+    var idStr = String(channelId || '').trim();
+    var normId = normalizeChannelKey(idStr);
+    var normName = normalizeChannelKey(channelName);
+    return serverState.myState.blockedChannels.some(function (entry) {
+      if (idStr && entry.key === idStr) {
+        return true;
+      }
+      if (normId && normalizeChannelKey(entry.key) === normId) {
+        return true;
+      }
+      if (normName && (normalizeChannelKey(entry.name) === normName || normalizeChannelKey(entry.key) === normName)) {
+        return true;
+      }
+      return false;
+    });
+  }
+
+  function findMyChannelMatch(channelId, channelName) {
+    var idStr = String(channelId || '').trim();
+    var normName = normalizeChannelKey(channelName);
+    for (var i = 0; i < serverState.myState.myChannels.length; i += 1) {
+      var entry = serverState.myState.myChannels[i];
+      if (idStr && entry.key === idStr) {
+        return entry;
+      }
+      if (normName && (normalizeChannelKey(entry.name) === normName || normalizeChannelKey(entry.key) === normName)) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  function findBlockedChannelMatch(channelId, channelName) {
+    var idStr = String(channelId || '').trim();
+    var normName = normalizeChannelKey(channelName);
+    for (var i = 0; i < serverState.myState.blockedChannels.length; i += 1) {
+      var entry = serverState.myState.blockedChannels[i];
+      if (idStr && entry.key === idStr) {
+        return entry;
+      }
+      if (normName && (normalizeChannelKey(entry.name) === normName || normalizeChannelKey(entry.key) === normName)) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  function findBookmarkEntryById(videoId) {
+    if (!videoId) {
+      return null;
+    }
+    for (var i = 0; i < serverState.myState.bookmarks.length; i += 1) {
+      if (serverState.myState.bookmarks[i].videoId === videoId) {
+        return serverState.myState.bookmarks[i];
+      }
+    }
+    return null;
+  }
+
+  function findKnownVideoById(id) {
+    if (!id) {
+      return null;
+    }
+    var cached = serverState.detailCache[id];
+    if (cached && cached.video) {
+      return cached.video;
+    }
+    for (var i = 0; i < serverState.feedVideos.length; i += 1) {
+      if (serverState.feedVideos[i].id === id) {
+        return serverState.feedVideos[i];
+      }
+    }
+    for (var j = 0; j < serverState.allVideos.length; j += 1) {
+      if (serverState.allVideos[j].id === id) {
+        return serverState.allVideos[j];
+      }
+    }
+    var bm = findBookmarkEntryById(id);
+    if (bm && bm.video) {
+      return bm.video;
+    }
+    if (Array.isArray(serverState.picks.pair)) {
+      for (var k = 0; k < serverState.picks.pair.length; k += 1) {
+        if (serverState.picks.pair[k] && serverState.picks.pair[k].id === id) {
+          return serverState.picks.pair[k];
+        }
+      }
+    }
+    return null;
+  }
+
+  function getVisibleFeedVideos() {
+    return serverState.feedVideos.slice();
+  }
+
+  function getVisibleAllVideos() {
+    return serverState.allVideos.slice();
+  }
+
+  function isBookmarked(videoId) {
+    if (!isLoggedIn()) {
+      return false;
+    }
+    return Boolean(findBookmarkEntryById(videoId));
+  }
+
+  function syncScrollTopToastOffset(toastVisible) {
+    if (els.scrollTopBtn) {
+      els.scrollTopBtn.classList.toggle('has-toast-open', Boolean(toastVisible));
+    }
+  }
+
+  function updateScrollTopButton() {
+    if (!els.scrollTopBtn) {
+      return;
+    }
+    var threshold = Math.max(320, Math.round(window.innerHeight || 600));
+    var scrollY = window.scrollY || window.pageYOffset || 0;
+    var show = scrollY >= threshold;
+    els.scrollTopBtn.hidden = !show;
+    els.scrollTopBtn.classList.toggle('is-hidden', !show);
+  }
+
+  function scheduleScrollTopUpdate() {
+    if (scrollTopRafId !== null) {
+      return;
+    }
+    if (typeof window.requestAnimationFrame === 'function') {
+      scrollTopRafId = window.requestAnimationFrame(function () {
+        scrollTopRafId = null;
+        updateScrollTopButton();
+      });
+    } else {
+      updateScrollTopButton();
+    }
+  }
+
+  function scrollToPageTop() {
+    var reduced = Boolean(
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+    window.scrollTo({
+      top: 0,
+      behavior: reduced ? 'auto' : 'smooth'
+    });
+  }
+
+  function dismissToast() {
+    if (toastTimerId !== null) {
+      window.clearTimeout(toastTimerId);
+      toastTimerId = null;
+    }
+    lastHiddenUndo = null;
+    els.hideToast.classList.add('is-hidden');
+    els.hideToastMessage.textContent = '';
+    syncScrollTopToastOffset(false);
+  }
+
+  function showInfoToast(message) {
+    if (toastTimerId !== null) {
+      window.clearTimeout(toastTimerId);
+      toastTimerId = null;
+    }
+    lastHiddenUndo = null;
+    els.hideToastMessage.textContent = message;
+    els.hideToastUndo.classList.add('is-hidden');
+    els.hideToast.classList.remove('is-hidden');
+    syncScrollTopToastOffset(true);
+    toastTimerId = window.setTimeout(function () {
+      dismissToast();
+    }, TOAST_DURATION_MS);
+  }
+
+  function showHideToast(undoPayload) {
+    if (toastTimerId !== null) {
+      window.clearTimeout(toastTimerId);
+      toastTimerId = null;
+    }
+    lastHiddenUndo = undoPayload;
+    els.hideToastMessage.textContent = '\u2018' + undoPayload.channel + '\u2019 채널을 숨겼어요';
+    els.hideToastUndo.classList.remove('is-hidden');
+    els.hideToast.classList.remove('is-hidden');
+    syncScrollTopToastOffset(true);
+    toastTimerId = window.setTimeout(function () {
+      dismissToast();
+    }, TOAST_DURATION_MS);
+  }
+
+  function setAuthNotice(msg, isError) {
+    if (msg) {
+      els.authNotice.textContent = msg;
+      els.authNotice.classList.toggle('is-error', Boolean(isError));
+      els.authNotice.classList.remove('is-hidden');
+    } else {
+      els.authNotice.textContent = '';
+      els.authNotice.classList.remove('is-error');
+      els.authNotice.classList.add('is-hidden');
+    }
+  }
+
+  function setAuthLoggedInNotice(msg, isError) {
+    if (msg) {
+      els.authLoggedInNotice.textContent = msg;
+      els.authLoggedInNotice.classList.toggle('is-error', Boolean(isError));
+      els.authLoggedInNotice.classList.remove('is-hidden');
+    } else {
+      els.authLoggedInNotice.textContent = '';
+      els.authLoggedInNotice.classList.remove('is-error');
+      els.authLoggedInNotice.classList.add('is-hidden');
+    }
+  }
+
+  function setChannelFeedback(msg, isError) {
+    uiState.channelFeedback = msg || '';
+    if (msg) {
+      els.channelFeedback.textContent = msg;
+      els.channelFeedback.classList.toggle('is-error', Boolean(isError));
+      els.channelFeedback.classList.remove('is-hidden');
+    } else {
+      els.channelFeedback.textContent = '';
+      els.channelFeedback.classList.remove('is-error');
+      els.channelFeedback.classList.add('is-hidden');
+    }
+  }
+
+  function updateServerModeIndicators() {
+    var cfg = serverState.config;
+    if (cfg && cfg.mode === 'fixture') {
+      els.feedModeBadge.textContent = '샘플 데이터';
+      els.feedModeBadge.classList.remove('is-hidden');
+      els.appFooterNote.textContent = '현재 샘플 데이터 모드로 동작하고 있어요.';
+    } else if (cfg && cfg.mode === 'live') {
+      els.feedModeBadge.classList.add('is-hidden');
+      els.appFooterNote.textContent = '로컬 서버를 통해 YouTube 데이터와 연결되어 있어요.';
+    } else if (serverState.configError) {
+      els.feedModeBadge.classList.add('is-hidden');
+      els.appFooterNote.textContent = '로컬 서버에 연결할 수 없어요.';
+    } else {
+      els.feedModeBadge.classList.add('is-hidden');
+      els.appFooterNote.textContent = '로컬 서버에 연결하고 있어요.';
+    }
+  }
+
+  /* ==================== 서버 API 호출 ==================== */
+
+  function loadMyState() {
+    if (!API || !isLoggedIn()) {
+      resetMyState();
+      return Promise.resolve();
+    }
+
+    var reqId = ++myStateRequestSeq;
+    serverState.myStateLoading = true;
+    serverState.myStateError = null;
+
+    return API.state().then(
+      function (res) {
+        if (reqId !== myStateRequestSeq || !isLoggedIn()) {
+          return;
+        }
+        var rawBookmarks = res && Array.isArray(res.bookmarks) ? res.bookmarks : [];
+        var rawMyChannels = res && Array.isArray(res.myChannels) ? res.myChannels : [];
+        var rawBlocked = res && Array.isArray(res.blockedChannels) ? res.blockedChannels : [];
+
+        serverState.myState = {
+          bookmarks: rawBookmarks.map(function (b) {
+            return {
+              videoId: String(b.videoId || ''),
+              savedAt: typeof b.savedAt === 'string' ? b.savedAt : null,
+              video: b.video ? normalizeServerVideo(b.video) : null
+            };
+          }).filter(function (b) { return Boolean(b.videoId); }),
+          myChannels: rawMyChannels.map(function (c) {
+            return {
+              key: String(c.key || ''),
+              name: String(c.name || ''),
+              isDefault: Boolean(c.isDefault)
+            };
+          }).filter(function (c) { return Boolean(c.key); }),
+          blockedChannels: rawBlocked.map(function (c) {
+            return {
+              key: String(c.key || ''),
+              name: String(c.name || '')
+            };
+          }).filter(function (c) { return Boolean(c.key); })
+        };
+        serverState.myStateLoading = false;
+        serverState.myStateError = null;
+        renderAll();
+      },
+      function (err) {
+        if (reqId !== myStateRequestSeq) {
+          return;
+        }
+        if (err && err.code === 'login_required') {
+          serverState.user = null;
+          resetMyState();
+          renderAll();
+          return;
+        }
+        serverState.myStateLoading = false;
+        serverState.myStateError = err && err.message
+          ? err.message
+          : '내 정보를 불러오지 못했어요.';
+        renderAll();
+      }
+    );
+  }
+
+  function loadConfigAndMe() {
+    if (!API) {
+      serverState.configError = 'API 클라이언트를 불러오지 못했어요.';
+      updateServerModeIndicators();
+      renderAll();
+      return Promise.resolve();
+    }
+
+    var cfgSeq = ++configRequestSeq;
+    var configReq = API.config({ hard: uiState.hardMode }).then(
+      function (cfg) {
+        if (cfgSeq !== configRequestSeq) {
+          return;
+        }
+        serverState.config = cfg;
+        serverState.configError = null;
+        serverState.tags = normalizeFeaturedTags(cfg && cfg.featuredTags);
+      },
+      function (err) {
+        if (cfgSeq !== configRequestSeq) {
+          return;
+        }
+        serverState.config = null;
+        serverState.configError = err && err.message
+          ? err.message
+          : '서버 설정을 불러오지 못했어요.';
+        serverState.tags = normalizeFeaturedTags(null);
+      }
+    );
+
+    var meReq = API.me().then(
+      function (res) {
+        serverState.user = res && res.user ? res.user : null;
+      },
+      function () {
+        serverState.user = null;
+      }
+    );
+
+    return Promise.all([configReq, meReq]).then(function () {
+      updateServerModeIndicators();
+      if (isLoggedIn()) {
+        return loadMyState().then(function () {
+          renderAll();
+        });
+      }
+      resetMyState();
+      renderAll();
+    });
+  }
+
+  function getFeedPollDelayMs() {
+    var custom = Number(window.__GIMYO_POLL_MS);
+    if (isFinite(custom) && custom >= 50) {
+      return Math.floor(custom);
+    }
+    return DEFAULT_FEED_POLL_MS;
+  }
+
+  function clearFeedPollTimer() {
+    if (feedPollTimerId !== null) {
+      window.clearTimeout(feedPollTimerId);
+      feedPollTimerId = null;
+    }
+  }
+
+  function syncServerStateFromFeedPager(activeTag) {
+    serverState.feedVideos = feedPagerState.videos;
+    serverState.feedFetchedAt = feedPagerState.fetchedAt;
+    serverState.feedStale = feedPagerState.stale;
+    serverState.feedCollecting = feedPagerState.collecting;
+    serverState.feedNotice = feedPagerState.notice;
+    serverState.feedLoading = feedPagerState.loadingInitial;
+    serverState.feedError = feedPagerState.initialError;
+    if (!activeTag) {
+      serverState.allVideos = feedPagerState.videos;
+    }
+  }
+
+  function syncFeedSentinelObservation() {
+    if (!feedSentinelObserver || !els.feedLoadMoreSentinel) {
+      return;
+    }
+    feedSentinelObserver.unobserve(els.feedLoadMoreSentinel);
+    if (
+      FEED_PAGER &&
+      uiState.view === 'home' &&
+      !document.hidden &&
+      FEED_PAGER.canAutoLoadMore(feedPagerState)
+    ) {
+      feedSentinelObserver.observe(els.feedLoadMoreSentinel);
+    }
+  }
+
+  function setupFeedSentinelObserver() {
+    if (feedSentinelObserver || typeof window.IntersectionObserver !== 'function' || !els.feedLoadMoreSentinel) {
+      return;
+    }
+    feedSentinelObserver = new window.IntersectionObserver(function (entries) {
+      if (!entries || entries.length === 0) {
+        return;
+      }
+      var hit = false;
+      for (var i = 0; i < entries.length; i += 1) {
+        if (entries[i] && entries[i].isIntersecting) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit || uiState.view !== 'home' || document.hidden) {
+        return;
+      }
+      if (FEED_PAGER && FEED_PAGER.canAutoLoadMore(feedPagerState)) {
+        loadMoreFeed();
+      }
+    }, {
+      root: null,
+      rootMargin: '0px 0px 320px 0px',
+      threshold: 0
+    });
+  }
+
+  function syncFeedPolling() {
+    clearFeedPollTimer();
+    if (!serverState.feedCollecting) {
+      return;
+    }
+    if (uiState.view !== 'home' || document.hidden) {
+      return;
+    }
+    if (feedPagerState.loadingInitial || feedPagerState.loadingMore) {
+      return;
+    }
+    feedPollTimerId = window.setTimeout(function () {
+      feedPollTimerId = null;
+      if (!serverState.feedCollecting || uiState.view !== 'home' || document.hidden) {
+        return;
+      }
+      if (feedPagerState.loadingInitial || feedPagerState.loadingMore) {
+        return;
+      }
+      loadFeed({ collectingPoll: true });
+    }, getFeedPollDelayMs());
+  }
+
+  function loadFeed(options) {
+    var opts = options || {};
+    var isCollectingPoll = Boolean(opts.collectingPoll);
+    clearFeedPollTimer();
+
+    if (!API || !FEED_PAGER) {
+      feedPagerState = FEED_PAGER
+        ? FEED_PAGER.applyInitialFailure(
+          FEED_PAGER.beginInitialLoad(feedPagerState).state,
+          feedPagerState.generation + 1,
+          'API 클라이언트를 불러오지 못했어요.'
+        ).state
+        : feedPagerState;
+      serverState.feedLoading = false;
+      serverState.feedCollecting = false;
+      serverState.feedError = 'API 클라이언트를 불러오지 못했어요.';
+      serverState.feedVideos = [];
+      renderAll();
+      return Promise.resolve();
+    }
+
+    var activeTag = uiState.activeTag;
+
+    if (isCollectingPoll) {
+      var pollReq = FEED_PAGER.beginCollectingPoll(feedPagerState);
+      if (!pollReq.allowed) {
+        return Promise.resolve();
+      }
+      var pollGen = pollReq.generation;
+      return API.feed({
+        tag: activeTag || undefined,
+        seed: SESSION_FEED_SEED,
+        hard: uiState.hardMode
+      }).then(
+        function (res) {
+          var wasCollecting = feedPagerState.collecting;
+          var rawVideos = res && Array.isArray(res.videos) ? res.videos : [];
+          var normalized = rawVideos.map(normalizeServerVideo).filter(Boolean);
+          var applied = FEED_PAGER.applyCollectingPollSuccess(feedPagerState, pollGen, res, normalized);
+          if (!applied.applied) {
+            return;
+          }
+          feedPagerState = applied.state;
+          syncServerStateFromFeedPager(activeTag);
+          if (applied.replacedVideos) {
+            renderAll();
+          } else if (uiState.view === 'home') {
+            renderFeedStatusNotice();
+            renderFeedPaginationFooter();
+            syncFeedSentinelObservation();
+          }
+          syncFeedPolling();
+          if (wasCollecting && !serverState.feedCollecting && feedPagerState.videos.length > 0 && !serverState.picks.pair) {
+            loadPicksToday();
+          }
+        },
+        function (err) {
+          var msg = err && err.message ? err.message : '영상을 불러오지 못했어요.';
+          var failed = FEED_PAGER.applyCollectingPollFailure(feedPagerState, pollGen, msg);
+          if (!failed.applied) {
+            return;
+          }
+          feedPagerState = failed.state;
+          syncServerStateFromFeedPager(activeTag);
+          clearFeedPollTimer();
+          if (feedPagerState.videos.length === 0) {
+            renderAll();
+          } else if (uiState.view === 'home') {
+            renderFeedStatusNotice();
+            renderFeedPaginationFooter();
+          }
+        }
+      );
+    }
+
+    var initReq = FEED_PAGER.beginInitialLoad(feedPagerState);
+    feedPagerState = initReq.state;
+    syncServerStateFromFeedPager(activeTag);
+    syncFeedSentinelObservation();
+    if (uiState.view === 'home') {
+      renderHome();
+    }
+
+    return API.feed({
+      tag: activeTag || undefined,
+      seed: SESSION_FEED_SEED,
+      hard: uiState.hardMode
+    }).then(
+      function (res) {
+        var wasCollecting = serverState.feedCollecting;
+        var rawVideos = res && Array.isArray(res.videos) ? res.videos : [];
+        var normalized = rawVideos.map(normalizeServerVideo).filter(Boolean);
+        var applied = FEED_PAGER.applyInitialSuccess(feedPagerState, initReq.generation, res, normalized);
+        if (!applied.applied) {
+          return;
+        }
+        feedPagerState = applied.state;
+        syncServerStateFromFeedPager(activeTag);
+        renderAll();
+        syncFeedPolling();
+        if (wasCollecting && !serverState.feedCollecting && feedPagerState.videos.length > 0 && !serverState.picks.pair) {
+          loadPicksToday();
+        }
+      },
+      function (err) {
+        var msg = err && err.message ? err.message : '영상을 불러오지 못했어요.';
+        var failed = FEED_PAGER.applyInitialFailure(feedPagerState, initReq.generation, msg);
+        if (!failed.applied) {
+          return;
+        }
+        feedPagerState = failed.state;
+        syncServerStateFromFeedPager(activeTag);
+        clearFeedPollTimer();
+        renderAll();
+      }
+    );
+  }
+
+  function loadMoreFeed(options) {
+    if (!API || !FEED_PAGER) {
+      return Promise.resolve();
+    }
+    var req = FEED_PAGER.beginLoadMore(feedPagerState, options);
+    if (!req.allowed) {
+      return Promise.resolve();
+    }
+    var activeTag = uiState.activeTag;
+    feedPagerState = req.state;
+    syncFeedSentinelObservation();
+    if (uiState.view === 'home') {
+      renderFeedPaginationFooter();
+    }
+
+    return API.feed({
+      tag: activeTag || undefined,
+      seed: SESSION_FEED_SEED,
+      hard: uiState.hardMode,
+      offset: req.offset
+    }).then(
+      function (res) {
+        var rawVideos = res && Array.isArray(res.videos) ? res.videos : [];
+        var normalized = rawVideos.map(normalizeServerVideo).filter(Boolean);
+        var applied = FEED_PAGER.applyLoadMoreSuccess(feedPagerState, req.generation, res, normalized);
+        if (!applied.applied) {
+          return;
+        }
+        feedPagerState = applied.state;
+        syncServerStateFromFeedPager(activeTag);
+        if (uiState.view === 'home') {
+          renderFeedStatusNotice();
+          if (applied.added.length > 0) {
+            var frag = document.createDocumentFragment();
+            applied.added.forEach(function (video) {
+              frag.appendChild(createVideoCard(video));
+            });
+            els.homeVideoList.appendChild(frag);
+          } else if (feedPagerState.videos.length === 0) {
+            renderHome();
+            return;
+          }
+          renderFeedPaginationFooter();
+          syncFeedSentinelObservation();
+        }
+        syncFeedPolling();
+      },
+      function (err) {
+        var msg = err && err.message ? err.message : '영상을 더 불러오지 못했어요.';
+        var failed = FEED_PAGER.applyLoadMoreFailure(feedPagerState, req.generation, msg);
+        if (!failed.applied) {
+          return;
+        }
+        feedPagerState = failed.state;
+        if (uiState.view === 'home') {
+          renderFeedPaginationFooter();
+          syncFeedSentinelObservation();
+        }
+        syncFeedPolling();
+      }
+    );
+  }
+
+  function loadPicksToday() {
+    if (!API) {
+      serverState.picks.loading = false;
+      serverState.picks.error = 'API 클라이언트를 불러오지 못했어요.';
+      if (uiState.view === 'home') {
+        renderTodayPair();
+      }
+      return Promise.resolve();
+    }
+
+    var reqId = ++picksRequestSeq;
+    serverState.picks.loading = true;
+    serverState.picks.error = null;
+    if (uiState.view === 'home' && !serverState.picks.pair) {
+      renderTodayPair();
+    }
+
+    return API.picksToday({ hard: uiState.hardMode }).then(
+      function (res) {
+        if (reqId !== picksRequestSeq) {
+          return;
+        }
+        var rawPair = res && Array.isArray(res.pair) ? res.pair : null;
+        var normPair = rawPair && rawPair.length >= 2
+          ? rawPair.slice(0, 2).map(normalizeServerVideo).filter(Boolean)
+          : null;
+        var rawFeatured = res && res.featured && typeof res.featured === 'object' ? res.featured : {};
+        var normFeatured = {};
+        Object.keys(rawFeatured).forEach(function (vid) {
+          var list = rawFeatured[vid];
+          if (!Array.isArray(list)) {
+            return;
+          }
+          normFeatured[vid] = list.map(function (c) {
+            return {
+              id: c && c.id !== undefined ? String(c.id) : '',
+              text: c && typeof c.text === 'string' ? c.text : '',
+              recommendCount: c && typeof c.recommendCount === 'number' && isFinite(c.recommendCount) ? c.recommendCount : 0,
+              createdAt: c && typeof c.createdAt === 'string' ? c.createdAt : null,
+              iRecommended: Boolean(c && c.iRecommended)
+            };
+          }).filter(function (c) { return Boolean(c.id); });
+        });
+
+        var rawYoutube = res && res.youtube && typeof res.youtube === 'object' ? res.youtube : {};
+        var normYoutube = {};
+        Object.keys(rawYoutube).forEach(function (vid) {
+          var list = rawYoutube[vid];
+          if (!Array.isArray(list)) {
+            return;
+          }
+          normYoutube[vid] = list
+            .map(normalizeServerComment)
+            .filter(function (c) { return Boolean(c.text && c.text.trim()); })
+            .slice(0, 3);
+        });
+
+        serverState.picks.date = res && typeof res.date === 'string' ? res.date : null;
+        serverState.picks.pair = normPair && normPair.length === 2 ? normPair : null;
+        serverState.picks.picks = res && res.picks && typeof res.picks === 'object' ? res.picks : {};
+        serverState.picks.myPick = res && typeof res.myPick === 'string' && res.myPick ? res.myPick : null;
+        serverState.picks.featured = normFeatured;
+        serverState.picks.youtube = normYoutube;
+        serverState.picks.loading = false;
+        serverState.picks.error = null;
+        if (uiState.view === 'home') {
+          renderTodayPair();
+        }
+      },
+      function (err) {
+        if (reqId !== picksRequestSeq) {
+          return;
+        }
+        serverState.picks.loading = false;
+        serverState.picks.error = err && err.message
+          ? err.message
+          : '오늘의 픽을 불러오지 못했어요.';
+        if (uiState.view === 'home') {
+          renderTodayPair();
+        }
+      }
+    );
+  }
+
+  function loadVideoDetail(videoId) {
+    if (!API) {
+      serverState.detailLoading = false;
+      serverState.detailError = 'API 클라이언트를 불러오지 못했어요.';
+      serverState.detailErrorCode = 'no_api';
+      if (uiState.view === 'detail') {
+        renderDetail();
+      }
+      return Promise.resolve();
+    }
+
+    var reqId = ++detailRequestSeq;
+    serverState.detailLoading = true;
+    serverState.detailError = null;
+    serverState.detailErrorCode = null;
+    if (uiState.view === 'detail' && uiState.detailVideoId === videoId) {
+      renderDetail();
+    }
+
+    return API.video(videoId).then(
+      function (res) {
+        if (reqId !== detailRequestSeq || uiState.detailVideoId !== videoId) {
+          return;
+        }
+        var video = normalizeServerVideo(res && res.video);
+        var comments = (res && Array.isArray(res.comments) ? res.comments : []).map(normalizeServerComment);
+        if (video) {
+          serverState.detailCache[videoId] = {
+            video: video,
+            comments: comments
+          };
+        }
+        serverState.detailLoading = false;
+        serverState.detailError = null;
+        serverState.detailErrorCode = null;
+        if (uiState.view === 'detail') {
+          renderDetail();
+        }
+      },
+      function (err) {
+        if (reqId !== detailRequestSeq || uiState.detailVideoId !== videoId) {
+          return;
+        }
+        serverState.detailLoading = false;
+        serverState.detailErrorCode = err && err.code ? err.code : 'unknown';
+        if (serverState.detailErrorCode === 'not_found') {
+          delete serverState.detailCache[videoId];
+          if (FEED_PAGER) {
+            feedPagerState = FEED_PAGER.removeVideoById(feedPagerState, videoId);
+            syncServerStateFromFeedPager(uiState.activeTag);
+          } else {
+            serverState.feedVideos = serverState.feedVideos.filter(function (v) { return v && v.id !== videoId; });
+          }
+          serverState.allVideos = serverState.allVideos.filter(function (v) { return v && v.id !== videoId; });
+          serverState.myState.bookmarks = serverState.myState.bookmarks.map(function (b) {
+            return b && b.videoId === videoId ? { videoId: b.videoId, savedAt: b.savedAt, video: null } : b;
+          });
+          if (Array.isArray(serverState.picks.pair) && serverState.picks.pair.some(function (v) { return v && v.id === videoId; })) {
+            serverState.picks.pair = null;
+          }
+          serverState.detailError = '이 영상을 더 이상 볼 수 없어요';
+        } else {
+          serverState.detailError = err && err.message
+            ? err.message
+            : '영상 정보를 불러오지 못했어요.';
+        }
+        if (uiState.view === 'detail') {
+          renderDetail();
+        }
+      }
+    );
+  }
+
+  /* ==================== 구글 로그인 / 시험용 이메일 로그인 / 로그아웃 / 탈퇴 ==================== */
+
+  function onLoggedInSuccess(userObj) {
+    serverState.user = userObj || null;
+    serverState.picks.reportedIds = {};
+    uiState.pickCommentFeedback = {};
+    setAuthNotice('', false);
+    setAuthLoggedInNotice('', false);
+    els.withdrawConfirmBox.classList.add('is-hidden');
+    loadMyState();
+    loadFeed();
+    loadPicksToday();
+    renderAll();
+  }
+
+  function handleGoogleCredentialResponse(response) {
+    if (serverState.authBusy) {
+      return;
+    }
+    var credential = response && typeof response.credential === 'string' ? response.credential : '';
+    if (!credential) {
+      setAuthNotice('구글 로그인 인증 정보를 받지 못했어요.', true);
+      return;
+    }
+    serverState.authBusy = true;
+    setAuthNotice('로그인하는 중이에요...', false);
+
+    API.loginGoogle(credential).then(
+      function (res) {
+        serverState.authBusy = false;
+        onLoggedInSuccess(res && res.user);
+      },
+      function (err) {
+        serverState.authBusy = false;
+        setAuthNotice(err && err.message ? err.message : '구글 로그인에 실패했어요.', true);
+      }
+    );
+  }
+
+  function renderGoogleSignInButtonNow(clientId) {
+    if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+      return;
+    }
+    if (gsiInitializedClientId !== clientId) {
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: handleGoogleCredentialResponse
+      });
+      gsiInitializedClientId = clientId;
+    }
+    clearElement(els.googleGsiBtn);
+    window.google.accounts.id.renderButton(els.googleGsiBtn, {
+      theme: 'outline',
+      size: 'large',
+      text: 'continue_with',
+      locale: 'ko'
+    });
+  }
+
+  function mountGoogleSignInButton(clientId) {
+    if (!clientId) {
+      return;
+    }
+    if (window.google && window.google.accounts && window.google.accounts.id) {
+      renderGoogleSignInButtonNow(clientId);
+      return;
+    }
+    if (gsiLoading) {
+      return;
+    }
+    gsiLoading = true;
+    var script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.addEventListener('load', function () {
+      gsiLoading = false;
+      if (!isLoggedIn() && serverState.config && serverState.config.googleClientId === clientId) {
+        renderGoogleSignInButtonNow(clientId);
+      }
+    });
+    script.addEventListener('error', function () {
+      gsiLoading = false;
+      setAuthNotice('구글 로그인 버튼을 불러오지 못했어요. 네트워크 연결을 확인해 주세요.', true);
+    });
+    document.head.appendChild(script);
+  }
+
+  function handleDevLoginSubmit(event) {
+    event.preventDefault();
+    if (serverState.authBusy) {
+      return;
+    }
+    var email = String(els.devLoginEmail.value || '').trim();
+    if (!email) {
+      setAuthNotice('이메일 주소를 입력해 주세요.', true);
+      return;
+    }
+
+    serverState.authBusy = true;
+    els.devLoginSubmit.disabled = true;
+    setAuthNotice('', false);
+
+    API.loginDev(email).then(
+      function (res) {
+        serverState.authBusy = false;
+        els.devLoginSubmit.disabled = false;
+        els.devLoginEmail.value = '';
+        onLoggedInSuccess(res && res.user);
+      },
+      function (err) {
+        serverState.authBusy = false;
+        els.devLoginSubmit.disabled = false;
+        setAuthNotice(err && err.message ? err.message : '로그인에 실패했어요.', true);
+      }
+    );
+  }
+
+  function handleLogout() {
+    if (serverState.authBusy) {
+      return;
+    }
+    serverState.authBusy = true;
+    els.logoutBtn.disabled = true;
+    setAuthLoggedInNotice('', false);
+
+    API.logout().then(
+      function () {
+        serverState.authBusy = false;
+        els.logoutBtn.disabled = false;
+        serverState.user = null;
+        resetMyState();
+        serverState.picks.reportedIds = {};
+        uiState.pickCommentFeedback = {};
+        els.withdrawConfirmBox.classList.add('is-hidden');
+        dismissToast();
+        setAuthNotice('로그아웃했어요.', false);
+        loadFeed();
+        loadPicksToday();
+        renderAll();
+      },
+      function (err) {
+        serverState.authBusy = false;
+        els.logoutBtn.disabled = false;
+        setAuthLoggedInNotice(err && err.message ? err.message : '로그아웃에 실패했어요.', true);
+      }
+    );
+  }
+
+  function handleWithdrawAccount() {
+    if (serverState.authBusy || !isLoggedIn()) {
+      return;
+    }
+    serverState.authBusy = true;
+    els.withdrawConfirmYes.disabled = true;
+    setAuthLoggedInNotice('', false);
+
+    API.deleteAccount().then(
+      function () {
+        serverState.authBusy = false;
+        els.withdrawConfirmYes.disabled = false;
+        serverState.user = null;
+        resetMyState();
+        serverState.picks.reportedIds = {};
+        uiState.pickCommentFeedback = {};
+        els.withdrawConfirmBox.classList.add('is-hidden');
+        dismissToast();
+        setAuthNotice('탈퇴가 완료되어 모든 기록을 지웠어요.', false);
+        loadFeed();
+        loadPicksToday();
+        renderAll();
+      },
+      function (err) {
+        serverState.authBusy = false;
+        els.withdrawConfirmYes.disabled = false;
+        setAuthLoggedInNotice(err && err.message ? err.message : '탈퇴 처리에 실패했어요.', true);
+      }
+    );
+  }
+
+  /* ==================== 내 데이터 서버 연동 (북마크 · 채널 · 차단 · 초기화) ==================== */
+
+  function toggleBookmark(videoId) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    var saved = isBookmarked(videoId);
+    var req = saved ? API.removeBookmark(videoId) : API.addBookmark(videoId);
+    req.then(
+      function () {
+        return loadMyState();
+      },
+      function (err) {
+        showInfoToast(err && err.message ? err.message : '보관함 변경에 실패했어요.');
+      }
+    );
+  }
+
+  function removeBookmarkById(videoId) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    API.removeBookmark(videoId).then(
+      function () {
+        return loadMyState();
+      },
+      function (err) {
+        showInfoToast(err && err.message ? err.message : '보관함에서 빼지 못했어요.');
+      }
+    );
+  }
+
+  function moveVisibleBookmark(videoId, direction) {
+    if (!isLoggedIn()) {
+      return;
+    }
+    var visibleEntries = getVisibleBookmarkEntries();
+    var visIdx = -1;
+    for (var i = 0; i < visibleEntries.length; i += 1) {
+      if (visibleEntries[i].videoId === videoId) {
+        visIdx = i;
+        break;
+      }
+    }
+    var targetVisIdx = visIdx + direction;
+    if (visIdx === -1 || targetVisIdx < 0 || targetVisIdx >= visibleEntries.length) {
+      return;
+    }
+
+    var idA = visibleEntries[visIdx].videoId;
+    var idB = visibleEntries[targetVisIdx].videoId;
+    var allBookmarks = serverState.myState.bookmarks.slice();
+    var rawIdxA = -1;
+    var rawIdxB = -1;
+    for (var j = 0; j < allBookmarks.length; j += 1) {
+      if (allBookmarks[j].videoId === idA) {
+        rawIdxA = j;
+      } else if (allBookmarks[j].videoId === idB) {
+        rawIdxB = j;
+      }
+    }
+    if (rawIdxA === -1 || rawIdxB === -1) {
+      return;
+    }
+
+    var tmp = allBookmarks[rawIdxA];
+    allBookmarks[rawIdxA] = allBookmarks[rawIdxB];
+    allBookmarks[rawIdxB] = tmp;
+
+    var orderedIds = allBookmarks.map(function (b) { return b.videoId; });
+    API.reorderBookmarks(orderedIds).then(
+      function () {
+        serverState.myState.bookmarks = allBookmarks;
+        renderAll();
+      },
+      function (err) {
+        showInfoToast(err && err.message ? err.message : '순서를 바꾸지 못했어요.');
+        loadMyState();
+      }
+    );
+  }
+
+  function getVisibleBookmarkEntries() {
+    if (!isLoggedIn()) {
+      return [];
+    }
+    var result = [];
+    serverState.myState.bookmarks.forEach(function (entry) {
+      if (entry.video) {
+        if (isChannelBlocked(entry.video.channelId, entry.video.channelName)) {
+          return;
+        }
+        result.push({
+          kind: 'video',
+          videoId: entry.videoId,
+          savedAt: entry.savedAt,
+          video: entry.video
+        });
+      } else {
+        result.push({
+          kind: 'missing',
+          videoId: entry.videoId,
+          savedAt: entry.savedAt,
+          video: null
+        });
+      }
+    });
+    return result;
+  }
+
+  function addMyChannel(rawInput) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    var input = String(rawInput || '').trim().replace(/\s+/g, ' ');
+    if (!input) {
+      setChannelFeedback('추가할 채널 이름이나 주소를 입력해 주세요.', true);
+      return;
+    }
+    if (findBlockedChannelMatch(input, input)) {
+      setChannelFeedback('차단한 채널 목록에 있습니다. 먼저 차단을 해제해 주세요.', true);
+      return;
+    }
+
+    var prevKeys = new Set(serverState.myState.myChannels.map(function (c) { return c.key; }));
+
+    API.addChannel(input).then(
+      function (res) {
+        var ch = res && res.channel ? res.channel : null;
+        var addedKey = ch ? String(ch.key || '') : '';
+        var addedName = ch ? String(ch.name || input) : input;
+        if (addedKey && prevKeys.has(addedKey)) {
+          setChannelFeedback('이미 내 채널에 있는 채널입니다.', false);
+        } else {
+          setChannelFeedback('내 채널에 추가했습니다: ' + addedName, false);
+        }
+        return Promise.all([loadMyState(), loadFeed()]);
+      },
+      function (err) {
+        setChannelFeedback(err && err.message ? err.message : '채널을 추가하지 못했어요.', true);
+      }
+    );
+  }
+
+  function removeMyChannel(entry) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    var key = entry && entry.key ? entry.key : '';
+    var name = entry && entry.name ? entry.name : key;
+    if (!key) {
+      return;
+    }
+    API.removeChannel(key).then(
+      function () {
+        setChannelFeedback('내 채널에서 뺐습니다: ' + name, false);
+        return Promise.all([loadMyState(), loadFeed()]);
+      },
+      function (err) {
+        setChannelFeedback(err && err.message ? err.message : '내 채널에서 빼지 못했어요.', true);
+      }
+    );
+  }
+
+  function blockChannel(rawInput, fromHomeCard, channelId) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    var name = String(rawInput || '').trim().replace(/\s+/g, ' ');
+    if (!name) {
+      setChannelFeedback('숨길 채널 이름을 입력해 주세요.', true);
+      return;
+    }
+    if (!fromHomeCard && findBlockedChannelMatch(channelId, name)) {
+      setChannelFeedback('이미 차단한 채널 목록에 있습니다.', false);
+      return;
+    }
+
+    var myMatch = findMyChannelMatch(channelId, name);
+    var wasInMyChannels = Boolean(myMatch);
+    var displayName = myMatch ? myMatch.name : name;
+    var sendChannel = (channelId && String(channelId).trim()) || (myMatch ? myMatch.key : name);
+
+    API.blockChannel(sendChannel).then(
+      function () {
+        return Promise.all([loadMyState(), loadFeed()]).then(function () {
+          var blockedMatch = findBlockedChannelMatch(sendChannel, displayName);
+          var blockedKey = blockedMatch ? blockedMatch.key : sendChannel;
+
+          if (fromHomeCard) {
+            showHideToast({
+              channel: displayName,
+              blockedKey: blockedKey,
+              wasInMyChannels: wasInMyChannels,
+              restoreInput: myMatch ? myMatch.key : displayName
+            });
+          } else if (wasInMyChannels) {
+            setChannelFeedback('차단한 채널에 추가했고 내 채널에서 뺐습니다: ' + displayName, false);
+          } else {
+            setChannelFeedback('차단한 채널에 추가했습니다: ' + displayName, false);
+          }
+        });
+      },
+      function (err) {
+        var msg = err && err.message ? err.message : '채널을 숨기지 못했어요.';
+        if (fromHomeCard) {
+          showInfoToast(msg);
+        } else {
+          setChannelFeedback(msg, true);
+        }
+      }
+    );
+  }
+
+  function undoLastHiddenChannel() {
+    if (!lastHiddenUndo || !isLoggedIn()) {
+      return;
+    }
+    var payload = lastHiddenUndo;
+    dismissToast();
+
+    API.unblockChannel(payload.blockedKey).then(
+      function () {
+        if (payload.wasInMyChannels && payload.restoreInput) {
+          return API.addChannel(payload.restoreInput);
+        }
+        return null;
+      }
+    ).then(
+      function () {
+        return Promise.all([loadMyState(), loadFeed()]);
+      },
+      function (err) {
+        showInfoToast(err && err.message ? err.message : '되돌리기에 실패했어요.');
+        loadMyState();
+        loadFeed();
+      }
+    );
+  }
+
+  function unblockChannel(entry) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    var key = entry && entry.key ? entry.key : '';
+    var name = entry && entry.name ? entry.name : key;
+    if (!key) {
+      return;
+    }
+    API.unblockChannel(key).then(
+      function () {
+        setChannelFeedback('차단을 해제했습니다: ' + name, false);
+        return Promise.all([loadMyState(), loadFeed()]);
+      },
+      function (err) {
+        setChannelFeedback(err && err.message ? err.message : '차단을 해제하지 못했어요.', true);
+      }
+    );
+  }
+
+  function resetChannelsOnly() {
+    if (!isLoggedIn()) {
+      return;
+    }
+    API.resetChannels().then(
+      function () {
+        dismissToast();
+        els.resetConfirmBox.classList.add('is-hidden');
+        setChannelFeedback('채널 설정을 처음 상태로 되돌렸습니다.', false);
+        return Promise.all([loadMyState(), loadFeed()]);
+      },
+      function (err) {
+        setChannelFeedback(err && err.message ? err.message : '채널 설정을 되돌리지 못했어요.', true);
+      }
+    );
+  }
+
+  /* ==================== 오늘의 픽 · 기묘튜브 댓글 · 추천 · 신고 ==================== */
+
+  function getActivePickedVideoId() {
+    if (isLoggedIn()) {
+      return serverState.picks.myPick;
+    }
+    return null;
+  }
+
+  function executeAdminHideVideo(videoId, source) {
+    if (!videoId || !isAdminUser() || !API || typeof API.adminHideVideo !== 'function') {
+      return;
+    }
+    if (uiState.adminHideBusyId === videoId) {
+      return;
+    }
+    uiState.adminHideBusyId = videoId;
+    renderHome();
+
+    API.adminHideVideo(videoId).then(
+      function () {
+        uiState.adminHideBusyId = null;
+        uiState.confirmAdminHideKey = null;
+        if (FEED_PAGER) {
+          feedPagerState = FEED_PAGER.removeVideoById(feedPagerState, videoId);
+          syncServerStateFromFeedPager(uiState.activeTag);
+        } else {
+          serverState.feedVideos = serverState.feedVideos.filter(function (v) {
+            return v && v.id !== videoId;
+          });
+        }
+        serverState.allVideos = serverState.allVideos.filter(function (v) {
+          return v && v.id !== videoId;
+        });
+        var inTodayPair = Array.isArray(serverState.picks.pair) &&
+          serverState.picks.pair.some(function (v) { return v && v.id === videoId; });
+        showInfoToast('영상을 숨겼어요. 운영자 화면에서 복원할 수 있어요.');
+        renderHome();
+        if (source === 'pick' || inTodayPair) {
+          loadPicksToday();
+        }
+      },
+      function (err) {
+        uiState.adminHideBusyId = null;
+        uiState.confirmAdminHideKey = null;
+        var msg = err && err.message ? err.message : '영상을 숨기지 못했어요.';
+        showInfoToast(msg);
+        renderHome();
+      }
+    );
+  }
+
+  function createAdminHideConfirmBox(videoId, source) {
+    var box = document.createElement('div');
+    box.className = 'reset-confirm-box admin-hide-confirm';
+    box.setAttribute('data-admin-hide-confirm', videoId);
+
+    var text = document.createElement('p');
+    text.className = 'reset-confirm-text';
+    text.textContent = '이 영상을 홈과 오늘의 픽에서 숨길까요?';
+    box.appendChild(text);
+
+    var actions = document.createElement('div');
+    actions.className = 'reset-confirm-actions';
+
+    var yesBtn = document.createElement('button');
+    yesBtn.type = 'button';
+    yesBtn.className = 'amber-btn';
+    yesBtn.textContent = uiState.adminHideBusyId === videoId ? '숨기는 중…' : '숨기기 확인';
+    yesBtn.disabled = uiState.adminHideBusyId === videoId;
+    yesBtn.setAttribute('data-admin-hide-confirm-yes', videoId);
+    yesBtn.addEventListener('click', function () {
+      executeAdminHideVideo(videoId, source);
+    });
+    actions.appendChild(yesBtn);
+
+    var noBtn = document.createElement('button');
+    noBtn.type = 'button';
+    noBtn.className = 'secondary-btn';
+    noBtn.textContent = '취소';
+    noBtn.disabled = uiState.adminHideBusyId === videoId;
+    noBtn.addEventListener('click', function () {
+      uiState.confirmAdminHideKey = null;
+      renderHome();
+    });
+    actions.appendChild(noBtn);
+
+    box.appendChild(actions);
+    return box;
+  }
+
+  function selectTodayPick(videoId) {
+    if (!videoId) {
+      return;
+    }
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+
+    if (serverState.picks.myPick) {
+      return;
+    }
+
+    API.pick(videoId).then(
+      function (res) {
+        if (res && res.picks && typeof res.picks === 'object') {
+          serverState.picks.picks = res.picks;
+        }
+        serverState.picks.myPick = res && typeof res.myPick === 'string' ? res.myPick : videoId;
+        renderTodayPair();
+      },
+      function (err) {
+        showInfoToast(err && err.message ? err.message : '오늘의 픽을 저장하지 못했어요.');
+        loadPicksToday();
+      }
+    );
+  }
+
+  function recommendGimyoComment(videoId, comment) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    if (!comment || !comment.id) {
+      return;
+    }
+    if (comment.iRecommended) {
+      uiState.pickCommentFeedback[videoId] = '이미 추천했어요';
+      showInfoToast('이미 추천했어요');
+      renderTodayPair();
+      return;
+    }
+
+    API.recommend(comment.id).then(
+      function (res) {
+        if (res && typeof res.recommendCount === 'number' && isFinite(res.recommendCount)) {
+          comment.recommendCount = res.recommendCount;
+        } else {
+          comment.recommendCount = (comment.recommendCount || 0) + 1;
+        }
+        comment.iRecommended = true;
+        renderTodayPair();
+        loadPicksToday();
+      },
+      function (err) {
+        if (err && err.code === 'already_recommended') {
+          comment.iRecommended = true;
+          uiState.pickCommentFeedback[videoId] = '이미 추천했어요';
+          showInfoToast('이미 추천했어요');
+          renderTodayPair();
+          return;
+        }
+        var msg = err && err.message ? err.message : '추천하지 못했어요.';
+        uiState.pickCommentFeedback[videoId] = msg;
+        showInfoToast(msg);
+        renderTodayPair();
+      }
+    );
+  }
+
+  function reportGimyoComment(videoId, comment) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    if (!comment || !comment.id) {
+      return;
+    }
+    if (serverState.picks.reportedIds[comment.id]) {
+      uiState.pickCommentFeedback[videoId] = '이미 신고했어요';
+      showInfoToast('이미 신고했어요');
+      renderTodayPair();
+      return;
+    }
+
+    API.report(comment.id).then(
+      function () {
+        serverState.picks.reportedIds[comment.id] = true;
+        uiState.pickCommentFeedback[videoId] = '신고가 접수됐어요.';
+        showInfoToast('신고가 접수됐어요.');
+        loadPicksToday();
+        renderTodayPair();
+      },
+      function (err) {
+        var msg = err && err.message ? err.message : '신고 접수에 실패했어요.';
+        uiState.pickCommentFeedback[videoId] = msg;
+        showInfoToast(msg);
+        renderTodayPair();
+      }
+    );
+  }
+
+  function submitGimyoComment(videoId, rawText, inputEl, submitBtn) {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    var text = String(rawText || '').trim();
+    if (!text) {
+      uiState.pickCommentFeedback[videoId] = '댓글 내용을 입력해 주세요.';
+      renderTodayPair();
+      return;
+    }
+    if (Array.from(text).length > MAX_PICK_COMMENT_LENGTH) {
+      uiState.pickCommentFeedback[videoId] = '댓글은 최대 200자까지 남길 수 있어요.';
+      renderTodayPair();
+      return;
+    }
+    if (LINK_BLOCK_RE.test(text)) {
+      uiState.pickCommentFeedback[videoId] = '링크(http, www)가 포함된 댓글은 남길 수 없어요.';
+      renderTodayPair();
+      return;
+    }
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+    }
+
+    API.postComment(videoId, text).then(
+      function () {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+        }
+        if (inputEl) {
+          inputEl.value = '';
+        }
+        uiState.pickCommentFeedback[videoId] = '댓글을 남겼어요.';
+        renderTodayPair();
+        loadPicksToday();
+      },
+      function (err) {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+        }
+        uiState.pickCommentFeedback[videoId] = err && err.message
+          ? err.message
+          : '댓글을 남기지 못했어요.';
+        renderTodayPair();
+      }
+    );
+  }
+
+  /* ==================== 공통 DOM 요소 생성 ==================== */
+
+  function createReportIconSvgElement() {
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'report-svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    var dome = document.createElementNS(SVG_NS, 'path');
+    dome.setAttribute('d', 'M7 18v-5a5 5 0 0 1 10 0v5');
+    svg.appendChild(dome);
+
+    var base = document.createElementNS(SVG_NS, 'path');
+    base.setAttribute('d', 'M5 18h14');
+    svg.appendChild(base);
+
+    var rayTop = document.createElementNS(SVG_NS, 'path');
+    rayTop.setAttribute('d', 'M12 2v2');
+    svg.appendChild(rayTop);
+
+    var rayLeft = document.createElementNS(SVG_NS, 'path');
+    rayLeft.setAttribute('d', 'M4.93 5.93l1.41 1.41');
+    svg.appendChild(rayLeft);
+
+    var rayRight = document.createElementNS(SVG_NS, 'path');
+    rayRight.setAttribute('d', 'M19.07 5.93l-1.41 1.41');
+    svg.appendChild(rayRight);
+
+    return svg;
+  }
+
+  function createBookmarkSvgElement() {
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'bookmark-svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z');
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function createBookmarkToggleButton(videoId, extraClass) {
+    var saved = isBookmarked(videoId);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bookmark-btn' + (extraClass ? ' ' + extraClass : '');
+    btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+    btn.setAttribute('data-bookmark-video-id', videoId);
+    btn.appendChild(createBookmarkSvgElement());
+
+    var textSpan = document.createElement('span');
+    textSpan.textContent = saved ? '보관함에서 빼기' : '보관함에 담기';
+    btn.appendChild(textSpan);
+
+    btn.addEventListener('click', function () {
+      toggleBookmark(videoId);
+    });
+    return btn;
+  }
+
+  function createYouTubeLinkElement(video, timeStr, extraClass) {
+    var a = document.createElement('a');
+    a.className = 'youtube-link-btn' + (extraClass ? ' ' + extraClass : '');
+    a.href = buildYouTubeUrl(video, timeStr);
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = '유튜브에서 보기';
+    return a;
+  }
+
+  function truncateCommentText(text, maxCodePoints) {
+    var str = String(text || '');
+    if (typeof maxCodePoints !== 'number' || !isFinite(maxCodePoints) || maxCodePoints < 2) {
+      return str;
+    }
+    var cps = Array.from(str);
+    if (cps.length <= maxCodePoints) {
+      return str;
+    }
+    var cutUtf16 = cps.slice(0, maxCodePoints - 1).join('').length;
+    TIME_TOKEN_RE.lastIndex = 0;
+    var match;
+    while ((match = TIME_TOKEN_RE.exec(str)) !== null) {
+      var start = match.index;
+      var end = start + match[0].length;
+      if (start < cutUtf16 && cutUtf16 < end) {
+        cutUtf16 = start;
+        break;
+      }
+      if (start >= cutUtf16) {
+        break;
+      }
+    }
+    var head = str.slice(0, cutUtf16).replace(/\s+$/, '');
+    return head + '…';
+  }
+
+  function buildCommentParagraph(commentText, onTimeClick, maxCodePoints, className) {
+    var p = document.createElement('p');
+    p.className = className || 'comment-line';
+
+    var renderedText = maxCodePoints ? truncateCommentText(commentText, maxCodePoints) : String(commentText || '');
+    var lastIndex = 0;
+    TIME_TOKEN_RE.lastIndex = 0;
+    var match;
+    while ((match = TIME_TOKEN_RE.exec(renderedText)) !== null) {
+      if (match.index > lastIndex) {
+        p.appendChild(document.createTextNode(renderedText.slice(lastIndex, match.index)));
+      }
+      var timeStr = match[0];
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'time-link';
+      btn.textContent = timeStr;
+      btn.addEventListener('click', (function (ts) {
+        return function (event) {
+          event.stopPropagation();
+          onTimeClick(ts);
+        };
+      })(timeStr));
+      p.appendChild(btn);
+      lastIndex = match.index + timeStr.length;
+    }
+
+    if (lastIndex < renderedText.length) {
+      p.appendChild(document.createTextNode(renderedText.slice(lastIndex)));
+    }
+    return p;
+  }
+
+  function formatMinuteBucketLabel(totalMinutes) {
+    var padded = totalMinutes < 10 ? '0' + totalMinutes : String(totalMinutes);
+    return padded + '분대';
+  }
+
+  function computeMinuteBuckets(comments) {
+    var countsByMinute = {};
+    var firstTimeByMinute = {};
+    var previewByMinute = {};
+    var previewIdByMinute = {};
+    var seenCommentIds = new Set();
+
+    (Array.isArray(comments) ? comments : []).forEach(function (comment, idx) {
+      var cid = comment && comment.id ? String(comment.id) : ('idx:' + idx);
+      if (seenCommentIds.has(cid)) {
+        return;
+      }
+      var links = comment && Array.isArray(comment.timeLinks) ? comment.timeLinks : [];
+      var earliestSec = null;
+      for (var i = 0; i < links.length; i += 1) {
+        var sec = Number(links[i]);
+        if (!isFinite(sec) || sec < 0) {
+          continue;
+        }
+        if (earliestSec === null || sec < earliestSec) {
+          earliestSec = sec;
+        }
+      }
+      if (earliestSec === null) {
+        return;
+      }
+      seenCommentIds.add(cid);
+      var minute = Math.floor(earliestSec / 60);
+      countsByMinute[minute] = (countsByMinute[minute] || 0) + 1;
+      if (!firstTimeByMinute[minute]) {
+        firstTimeByMinute[minute] = formatSecondsToTime(earliestSec);
+        previewByMinute[minute] = getCommentText(comment);
+        previewIdByMinute[minute] = cid;
+      }
+    });
+
+    return Object.keys(countsByMinute)
+      .map(function (key) {
+        var minute = parseInt(key, 10);
+        return {
+          minute: minute,
+          count: countsByMinute[minute],
+          sampleTime: firstTimeByMinute[minute],
+          previewText: previewByMinute[minute],
+          previewCommentId: previewIdByMinute[minute]
+        };
+      })
+      .sort(function (a, b) {
+        return a.minute - b.minute;
+      });
+  }
+
+  function buildThumbnailUrl(videoId) {
+    var id = typeof videoId === 'string' ? videoId.trim() : '';
+    if (!THUMB_ID_RE.test(id)) {
+      return null;
+    }
+    return 'https://i.ytimg.com/vi/' + encodeURIComponent(id) + '/hqdefault.jpg';
+  }
+
+  function attachThumbnailImage(container, videoId) {
+    var url = buildThumbnailUrl(videoId);
+    if (!url) {
+      return;
+    }
+    var img = document.createElement('img');
+    img.className = 'thumb-img';
+    img.alt = '';
+    img.loading = 'lazy';
+
+    function handleLoad() {
+      // YouTube hqdefault.jpg는 없는 영상 ID에도 120x90 대체 이미지를 반환하므로 자리표시로 처리
+      if (img.naturalWidth > 120 && img.naturalHeight > 90) {
+        container.classList.add('has-thumb-img');
+      } else {
+        handleError();
+      }
+    }
+
+    function handleError() {
+      container.classList.remove('has-thumb-img');
+      if (img.parentNode === container) {
+        container.removeChild(img);
+      }
+    }
+
+    img.addEventListener('load', handleLoad);
+    img.addEventListener('error', handleError);
+    img.src = url;
+    container.appendChild(img);
+
+    if (img.complete && img.naturalWidth > 0) {
+      handleLoad();
+    }
+  }
+
+  function createThumbnailPlaceholder(durationText, options) {
+    var opts = options || {};
+    var box = document.createElement('div');
+    box.className = 'thumb-placeholder';
+
+    if (opts.videoId) {
+      attachThumbnailImage(box, opts.videoId);
+    }
+
+    if (opts.slotLabel) {
+      var slot = document.createElement('span');
+      slot.className = 'thumb-slot-badge ' + (opts.slotLabel === 'A' ? 'slot-a' : 'slot-b');
+      slot.textContent = opts.slotLabel;
+      box.appendChild(slot);
+    }
+
+    if (opts.isPicked) {
+      var pickedBadge = document.createElement('span');
+      pickedBadge.className = 'thumb-picked-badge';
+      pickedBadge.textContent = '내 픽';
+      box.appendChild(pickedBadge);
+    }
+
+    var label = document.createElement('span');
+    label.className = 'thumb-placeholder-text';
+    label.textContent = '썸네일 자리표시';
+    box.appendChild(label);
+
+    var dur = document.createElement('span');
+    dur.className = 'thumb-duration';
+    dur.textContent = durationText;
+    box.appendChild(dur);
+
+    return box;
+  }
+
+  /* ==================== YouTube IFrame Player API ==================== */
+
+  function setPlaybackNotice(msg) {
+    if (msg) {
+      els.detailPlaybackNotice.textContent = msg;
+      els.detailPlaybackNotice.classList.remove('is-hidden');
+    } else {
+      els.detailPlaybackNotice.textContent = '';
+      els.detailPlaybackNotice.classList.add('is-hidden');
+    }
+  }
+
+  function destroyYouTubePlayer() {
+    if (ytPlayer) {
+      try {
+        if (typeof ytPlayer.stopVideo === 'function') {
+          ytPlayer.stopVideo();
+        }
+        if (typeof ytPlayer.destroy === 'function') {
+          ytPlayer.destroy();
+        }
+      } catch (e) {
+        // 무시
+      }
+      ytPlayer = null;
+      ytPlayerVideoId = null;
+    }
+    clearElement(els.detailYtHost);
+    els.detailYtHost.classList.add('is-hidden');
+    els.detailPlayerPlaceholder.classList.remove('is-hidden');
+  }
+
+  function pauseYouTubePlayer() {
+    uiState.pendingAutoStart = false;
+    if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+      try {
+        ytPlayer.pauseVideo();
+      } catch (e) {
+        // 무시
+      }
+    }
+  }
+
+  function canAutoPlayNow() {
+    return uiState.view === 'detail' &&
+      !document.hidden &&
+      isPlayerMoreThanHalfVisible;
+  }
+
+  function tryStartYouTubePlaybackIfAllowed() {
+    if (!uiState.pendingAutoStart || !ytPlayer) {
+      return;
+    }
+    if (!canAutoPlayNow()) {
+      return;
+    }
+    uiState.pendingAutoStart = false;
+    try {
+      if (typeof ytPlayer.playVideo === 'function') {
+        ytPlayer.playVideo();
+      }
+    } catch (e) {
+      // 브라우저 정책 차단 시 수동 재생
+    }
+  }
+
+  function handleYouTubePlayerEnded() {
+    if (!uiState.autoPlayNext) {
+      return;
+    }
+    if (!canAutoPlayNow()) {
+      return;
+    }
+    var contextItems = getDetailContextEntries();
+    var nextEntry = getNextDetailEntry(uiState.detailVideoId, contextItems);
+    if (!nextEntry) {
+      if (uiState.detailSource === 'bookmarks') {
+        setPlaybackNotice('보관함의 마지막 영상이에요.');
+      }
+      return;
+    }
+    if (nextEntry.kind === 'missing') {
+      setPlaybackNotice('다음 항목은 재생할 수 없는 영상이라 자동 재생을 멈췄어요. 보관함에서 직접 빼 주세요.');
+      return;
+    }
+    openDetail(nextEntry.videoId, '00:00', {
+      source: uiState.detailSource,
+      keepMode: uiState.detailCommentMode,
+      autoStart: true
+    });
+  }
+
+  function loadYouTubeIframeApi(onReadyCallback) {
+    if (window.YT && typeof window.YT.Player === 'function') {
+      ytApiReady = true;
+      onReadyCallback();
+      return;
+    }
+    var prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = function () {
+      ytApiReady = true;
+      if (typeof prevReady === 'function') {
+        try { prevReady(); } catch (e) {}
+      }
+      onReadyCallback();
+    };
+    if (!ytApiLoading) {
+      ytApiLoading = true;
+      var tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.async = true;
+      var firstScript = document.getElementsByTagName('script')[0];
+      if (firstScript && firstScript.parentNode) {
+        firstScript.parentNode.insertBefore(tag, firstScript);
+      } else {
+        document.head.appendChild(tag);
+      }
+    }
+  }
+
+  function mountYouTubePlayerForVideo(video, startSeconds) {
+    var targetYtId = getYouTubeVideoId(video);
+    if (!video || !targetYtId) {
+      destroyYouTubePlayer();
+      return;
+    }
+
+    els.detailPlayerPlaceholder.classList.add('is-hidden');
+    els.detailYtHost.classList.remove('is-hidden');
+
+    if (ytPlayer && ytPlayerVideoId === targetYtId && typeof ytPlayer.seekTo === 'function') {
+      if (startSeconds > 0) {
+        try { ytPlayer.seekTo(startSeconds, true); } catch (e) {}
+      }
+      tryStartYouTubePlaybackIfAllowed();
+      return;
+    }
+
+    var createOrLoad = function () {
+      if (uiState.view !== 'detail' || uiState.detailVideoId !== video.id) {
+        return;
+      }
+      if (ytPlayer && typeof ytPlayer.loadVideoById === 'function' && typeof ytPlayer.cueVideoById === 'function') {
+        ytPlayerVideoId = targetYtId;
+        try {
+          if (uiState.pendingAutoStart && canAutoPlayNow()) {
+            uiState.pendingAutoStart = false;
+            ytPlayer.loadVideoById({ videoId: targetYtId, startSeconds: startSeconds });
+          } else {
+            ytPlayer.cueVideoById({ videoId: targetYtId, startSeconds: startSeconds });
+          }
+        } catch (e) {
+          // 무시
+        }
+        return;
+      }
+
+      clearElement(els.detailYtHost);
+      var mountDiv = document.createElement('div');
+      mountDiv.id = 'yt-player-instance';
+      els.detailYtHost.appendChild(mountDiv);
+
+      ytPlayerVideoId = targetYtId;
+      try {
+        ytPlayer = new window.YT.Player('yt-player-instance', {
+          videoId: targetYtId,
+          width: '100%',
+          height: '100%',
+          playerVars: {
+            autoplay: 0,
+            rel: 0,
+            playsinline: 1,
+            start: startSeconds > 0 ? startSeconds : 0
+          },
+          events: {
+            onReady: function () {
+              tryStartYouTubePlaybackIfAllowed();
+            },
+            onStateChange: function (event) {
+              if (event && event.data === 0) {
+                handleYouTubePlayerEnded();
+              }
+            },
+            onError: function () {
+              setPlaybackNotice('이 환경에서는 YouTube 임베드 재생이 제한됐어요. 아래 유튜브에서 보기 링크를 이용해 주세요.');
+            }
+          }
+        });
+      } catch (e) {
+        setPlaybackNotice('YouTube 플레이어를 불러오지 못했어요.');
+      }
+    };
+
+    loadYouTubeIframeApi(createOrLoad);
+  }
+
+  function setupPlayerVisibilityObserver() {
+    if (typeof window.IntersectionObserver !== 'function') {
+      isPlayerMoreThanHalfVisible = true;
+      return;
+    }
+    if (playerVisibilityObserver) {
+      playerVisibilityObserver.disconnect();
+    }
+    playerVisibilityObserver = new window.IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          var nowVisible = entry.isIntersecting && entry.intersectionRatio > 0.5;
+          isPlayerMoreThanHalfVisible = nowVisible;
+          if (!nowVisible) {
+            pauseYouTubePlayer();
+          } else {
+            tryStartYouTubePlaybackIfAllowed();
+          }
+        });
+      },
+      { threshold: [0, 0.5, 0.501, 0.75, 1] }
+    );
+    playerVisibilityObserver.observe(els.detailPlayerStage);
+  }
+
+  /* ==================== 렌더링: 홈 ==================== */
+
+  function renderHardModeSwitch() {
+    if (!els.hardModeSwitch) {
+      return;
+    }
+    var isOn = Boolean(uiState.hardMode);
+    els.hardModeSwitch.setAttribute('aria-checked', isOn ? 'true' : 'false');
+    if (els.hardModeStateText) {
+      els.hardModeStateText.textContent = isOn ? '켜짐' : '꺼짐';
+    }
+    if (els.hardModeDesc) {
+      els.hardModeDesc.textContent = isOn ? HARD_MODE_DESC_ON : HARD_MODE_DESC_OFF;
+    }
+  }
+
+  function applyTodayPickCollapseState() {
+    var collapsed = Boolean(uiState.todayPickCollapsed);
+    if (els.toggleTodayPickBtn) {
+      els.toggleTodayPickBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      els.toggleTodayPickBtn.textContent = collapsed ? '펼치기' : '접기';
+    }
+    if (els.todayPickBody) {
+      els.todayPickBody.hidden = collapsed;
+      els.todayPickBody.classList.toggle('is-hidden', collapsed);
+      if ('inert' in els.todayPickBody) {
+        els.todayPickBody.inert = collapsed;
+      }
+    }
+  }
+
+  function renderTags() {
+    clearElement(els.tagList);
+
+    var visibleTags = uiState.hardMode
+      ? serverState.tags
+      : serverState.tags.filter(function (tag) { return !isHardTagTextForUi(tag); });
+
+    var hasTags = visibleTags.length > 0;
+    els.tagList.classList.toggle('is-hidden', !hasTags);
+    if (els.tagSection) {
+      els.tagSection.classList.toggle('is-hidden', !hasTags && !uiState.activeTag);
+    }
+
+    visibleTags.forEach(function (tag) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tag-btn' + (uiState.activeTag === tag ? ' is-active' : '');
+      btn.textContent = tag;
+      btn.addEventListener('click', function () {
+        uiState.activeTag = uiState.activeTag === tag ? null : tag;
+        loadFeed();
+      });
+      els.tagList.appendChild(btn);
+    });
+
+    if (uiState.activeTag) {
+      els.activeTagLabel.textContent = '검색어: ' + uiState.activeTag;
+      els.activeTagBar.classList.remove('is-hidden');
+      els.feedHeading.textContent = '검색 결과 (' + uiState.activeTag + ')';
+    } else {
+      els.activeTagLabel.textContent = '';
+      els.activeTagBar.classList.add('is-hidden');
+      els.feedHeading.textContent = '내 채널 영상';
+    }
+  }
+
+  function renderTodayPair() {
+    applyTodayPickCollapseState();
+    clearElement(els.todayPairGrid);
+
+    var picksState = serverState.picks;
+    els.todayAnonNote.classList.toggle('is-hidden', isLoggedIn() || !picksState.pair);
+
+    if (picksState.error && !picksState.pair) {
+      var errBox = document.createElement('div');
+      errBox.className = 'error-state';
+      errBox.setAttribute('role', 'alert');
+
+      var errText = document.createElement('p');
+      errText.className = 'error-state-text';
+      errText.textContent = picksState.error;
+      errBox.appendChild(errText);
+
+      var retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'secondary-btn';
+      retryBtn.textContent = '다시 시도';
+      retryBtn.addEventListener('click', function () {
+        loadPicksToday();
+      });
+      errBox.appendChild(retryBtn);
+
+      els.todayPairGrid.appendChild(errBox);
+      return;
+    }
+
+    if (picksState.loading && !picksState.pair) {
+      var loading = document.createElement('div');
+      loading.className = 'empty-state';
+      loading.textContent = '오늘의 픽을 불러오는 중이에요...';
+      els.todayPairGrid.appendChild(loading);
+      return;
+    }
+
+    var pairVideos = Array.isArray(picksState.pair) ? picksState.pair : [];
+    if (pairVideos.length < 2) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = '오늘의 픽 후보가 아직 준비되지 않았어요.';
+      els.todayPairGrid.appendChild(empty);
+      return;
+    }
+
+    var activePickedId = getActivePickedVideoId();
+    var alreadyPickedToday = Boolean(activePickedId);
+
+    pairVideos.forEach(function (video, index) {
+      var slotLabel = index === 0 ? 'A' : 'B';
+      var isPicked = activePickedId === video.id;
+
+      var card = document.createElement('article');
+      card.className = 'today-card ' + (index === 0 ? 'is-slot-a' : 'is-slot-b') + (isPicked ? ' is-picked' : '');
+      card.setAttribute('data-today-video-id', video.id);
+
+      var openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'today-card-link';
+      openBtn.addEventListener('click', function () {
+        openDetail(video.id, '00:00', { source: 'home' });
+      });
+
+      openBtn.appendChild(createThumbnailPlaceholder(video.duration, {
+        videoId: video.id,
+        slotLabel: slotLabel,
+        isPicked: isPicked
+      }));
+
+      var title = document.createElement('h3');
+      title.className = 'today-title';
+      title.textContent = slotLabel + '. ' + video.title;
+      openBtn.appendChild(title);
+
+      var ch = document.createElement('span');
+      ch.className = 'today-channel';
+      ch.textContent = video.channelName;
+      openBtn.appendChild(ch);
+
+      card.appendChild(openBtn);
+
+      var footer = document.createElement('div');
+      footer.className = 'pick-footer';
+
+      var counts = document.createElement('div');
+      counts.className = 'pick-counts';
+
+      var rawPickCount = picksState.picks && typeof picksState.picks[video.id] === 'number'
+        ? picksState.picks[video.id]
+        : 0;
+      var gimyoPicks = document.createElement('span');
+      gimyoPicks.className = 'gimyo-pick-count';
+      gimyoPicks.textContent = '기묘튜브 픽 ' + rawPickCount.toLocaleString('ko-KR');
+      counts.appendChild(gimyoPicks);
+
+      footer.appendChild(counts);
+
+      var actions = document.createElement('div');
+      actions.className = 'pick-actions';
+
+      var pickBtn = document.createElement('button');
+      pickBtn.type = 'button';
+      pickBtn.className = 'pick-btn' + (isPicked ? ' is-picked' : '');
+      if (isPicked) {
+        pickBtn.textContent = '내 픽';
+      } else if (alreadyPickedToday) {
+        pickBtn.textContent = '선택 완료';
+      } else {
+        pickBtn.textContent = '내 픽으로 선택';
+      }
+      pickBtn.disabled = alreadyPickedToday;
+      pickBtn.setAttribute('data-pick-video-id', video.id);
+      pickBtn.addEventListener('click', function () {
+        selectTodayPick(video.id);
+      });
+      actions.appendChild(pickBtn);
+
+      var subActions = document.createElement('div');
+      subActions.className = 'today-sub-actions';
+      subActions.appendChild(createBookmarkToggleButton(video.id, 'today-bookmark-btn'));
+      subActions.appendChild(createYouTubeLinkElement(video, '00:00', 'today-yt-link'));
+      actions.appendChild(subActions);
+
+      if (isAdminUser()) {
+        var pickHideKey = 'pick:' + video.id;
+        var adminHidePickBtn = document.createElement('button');
+        adminHidePickBtn.type = 'button';
+        adminHidePickBtn.className = 'danger-outline-btn admin-hide-video-btn today-admin-hide-btn';
+        adminHidePickBtn.textContent = '이 영상 숨기기';
+        adminHidePickBtn.disabled = uiState.adminHideBusyId === video.id;
+        adminHidePickBtn.setAttribute('data-admin-hide-video-id', video.id);
+        adminHidePickBtn.addEventListener('click', function () {
+          uiState.confirmAdminHideKey = uiState.confirmAdminHideKey === pickHideKey ? null : pickHideKey;
+          renderTodayPair();
+        });
+        actions.appendChild(adminHidePickBtn);
+      }
+
+      footer.appendChild(actions);
+      if (isAdminUser() && uiState.confirmAdminHideKey === 'pick:' + video.id) {
+        footer.appendChild(createAdminHideConfirmBox(video.id, 'pick'));
+      }
+      card.appendChild(footer);
+      var ytCommentsBox = createPickYouTubeCommentsBox(video);
+      if (ytCommentsBox) {
+        card.appendChild(ytCommentsBox);
+      }
+      card.appendChild(createPickCommentsBox(video));
+      els.todayPairGrid.appendChild(card);
+    });
+  }
+
+  function createPickYouTubeCommentsBox(video) {
+    var ytComments = serverState.picks.youtube && Array.isArray(serverState.picks.youtube[video.id])
+      ? serverState.picks.youtube[video.id]
+      : [];
+    if (ytComments.length === 0) {
+      return null;
+    }
+
+    var box = document.createElement('div');
+    box.className = 'pick-yt-comments-box';
+    box.setAttribute('data-pick-yt-comments-video-id', video.id);
+
+    var head = document.createElement('div');
+    head.className = 'pick-comments-head';
+
+    var title = document.createElement('span');
+    title.className = 'pick-yt-comments-title';
+    title.textContent = 'YouTube 댓글';
+    head.appendChild(title);
+    box.appendChild(head);
+
+    var listWrap = document.createElement('div');
+    listWrap.className = 'pick-comments-list';
+    ytComments.forEach(function (comment) {
+      var p = buildCommentParagraph(
+        getCommentText(comment),
+        function (timeStr) {
+          openDetail(video.id, timeStr, { source: 'home' });
+        },
+        COMMENT_LIMIT_CARD,
+        'pick-yt-comment-line'
+      );
+      listWrap.appendChild(p);
+    });
+    box.appendChild(listWrap);
+    return box;
+  }
+
+  function createPickCommentsBox(video) {
+    var box = document.createElement('div');
+    box.className = 'pick-comments-box';
+    box.setAttribute('data-pick-comments-video-id', video.id);
+
+    var head = document.createElement('div');
+    head.className = 'pick-comments-head';
+
+    var title = document.createElement('span');
+    title.className = 'pick-comments-title';
+    title.textContent = '기묘튜브 댓글';
+    head.appendChild(title);
+
+    box.appendChild(head);
+
+    var listWrap = document.createElement('div');
+    listWrap.className = 'pick-comments-list';
+
+    var featuredComments = Array.isArray(serverState.picks.featured[video.id])
+      ? serverState.picks.featured[video.id]
+      : [];
+
+    if (featuredComments.length === 0) {
+      var empty = document.createElement('p');
+      empty.className = 'pick-comment-empty';
+      empty.textContent = '아직 댓글이 없어요';
+      listWrap.appendChild(empty);
+    } else {
+      featuredComments.forEach(function (comment) {
+        var item = document.createElement('div');
+        item.className = 'pick-comment-item';
+        item.setAttribute('data-pick-comment-id', comment.id);
+
+        var textP = document.createElement('p');
+        textP.className = 'pick-comment-text';
+        textP.textContent = truncateCommentText(comment.text, COMMENT_LIMIT_CARD);
+        item.appendChild(textP);
+
+        var actRow = document.createElement('div');
+        actRow.className = 'pick-comment-actions';
+
+        var recDone = isLoggedIn() && Boolean(comment.iRecommended);
+        var recBtn = document.createElement('button');
+        recBtn.type = 'button';
+        recBtn.className = 'recommend-btn';
+        recBtn.setAttribute('aria-pressed', recDone ? 'true' : 'false');
+        recBtn.setAttribute('data-recommend-comment-id', comment.id);
+        recBtn.textContent = '추천 ' + (comment.recommendCount || 0).toLocaleString('ko-KR');
+        recBtn.addEventListener('click', function () {
+          recommendGimyoComment(video.id, comment);
+        });
+        actRow.appendChild(recBtn);
+
+        var repDone = isLoggedIn() && Boolean(serverState.picks.reportedIds[comment.id]);
+        var repBtn = document.createElement('button');
+        repBtn.type = 'button';
+        repBtn.className = 'report-btn';
+        repBtn.setAttribute('aria-pressed', repDone ? 'true' : 'false');
+        repBtn.setAttribute('aria-label', '댓글 신고');
+        repBtn.setAttribute('title', '신고');
+        repBtn.setAttribute('data-report-comment-id', comment.id);
+        repBtn.appendChild(createReportIconSvgElement());
+        var repLabel = document.createElement('span');
+        repLabel.textContent = '신고';
+        repBtn.appendChild(repLabel);
+        repBtn.addEventListener('click', function () {
+          reportGimyoComment(video.id, comment);
+        });
+        actRow.appendChild(repBtn);
+
+        item.appendChild(actRow);
+        listWrap.appendChild(item);
+      });
+    }
+    box.appendChild(listWrap);
+
+    if (!isLoggedIn()) {
+      var lockRow = document.createElement('div');
+      lockRow.className = 'pick-comment-locked';
+
+      var lockMsg = document.createElement('span');
+      lockMsg.textContent = '댓글 쓰기는 로그인이 필요해요';
+      lockRow.appendChild(lockMsg);
+
+      var goBtn = document.createElement('button');
+      goBtn.type = 'button';
+      goBtn.className = 'text-action-btn';
+      goBtn.textContent = '내 정보로 가기';
+      goBtn.addEventListener('click', function () {
+        navigateToMypage('info');
+      });
+      lockRow.appendChild(goBtn);
+
+      box.appendChild(lockRow);
+    } else {
+      var form = document.createElement('form');
+      form.className = 'pick-comment-form';
+      form.setAttribute('data-pick-comment-form', video.id);
+
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'pick-comment-input';
+      input.placeholder = '댓글 쓰기 (최대 200자)';
+      input.autocomplete = 'off';
+      input.setAttribute('aria-label', '기묘튜브 댓글 쓰기');
+      form.appendChild(input);
+
+      var submitBtn = document.createElement('button');
+      submitBtn.type = 'submit';
+      submitBtn.className = 'pick-comment-submit';
+      submitBtn.textContent = '등록';
+      form.appendChild(submitBtn);
+
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        submitGimyoComment(video.id, input.value, input, submitBtn);
+      });
+      box.appendChild(form);
+    }
+
+    var fbText = uiState.pickCommentFeedback[video.id];
+    if (fbText) {
+      var fb = document.createElement('p');
+      fb.className = 'pick-comment-feedback';
+      fb.setAttribute('role', 'status');
+      fb.setAttribute('aria-live', 'polite');
+      fb.textContent = fbText;
+      box.appendChild(fb);
+    }
+
+    return box;
+  }
+
+  function createVideoCard(video) {
+    var card = document.createElement('article');
+    card.className = 'video-card';
+    card.setAttribute('data-video-id', video.id);
+    card.setAttribute('data-channel', video.channelName);
+
+    var previewComments = Array.isArray(video.comments) ? video.comments.slice(0, 2) : [];
+
+    var thumbBtn = document.createElement('button');
+    thumbBtn.type = 'button';
+    thumbBtn.className = 'video-thumb-btn';
+    thumbBtn.setAttribute('aria-label', video.title + ' 상세 열기');
+    thumbBtn.addEventListener('click', function () {
+      openDetail(video.id, '00:00', { source: 'home' });
+    });
+    thumbBtn.appendChild(createThumbnailPlaceholder(video.duration, { videoId: video.id }));
+    card.appendChild(thumbBtn);
+
+    var commentsWrap = document.createElement('div');
+    commentsWrap.className = 'card-comments';
+
+    var headingRow = document.createElement('div');
+    headingRow.className = 'card-comments-heading-row';
+
+    var commentsHeading = document.createElement('span');
+    commentsHeading.className = 'card-comments-heading';
+    commentsHeading.textContent = '관련 댓글';
+    headingRow.appendChild(commentsHeading);
+
+    if (video.noTimestampNote) {
+      var noTs = document.createElement('span');
+      noTs.className = 'no-timestamp-note';
+      noTs.textContent = '시각이 있는 댓글이 없어요';
+      headingRow.appendChild(noTs);
+    }
+    commentsWrap.appendChild(headingRow);
+
+    if (previewComments.length === 0) {
+      var noComments = document.createElement('p');
+      noComments.className = 'no-timestamp-note';
+      noComments.textContent = '표시할 댓글이 없어요.';
+      commentsWrap.appendChild(noComments);
+    } else {
+      previewComments.forEach(function (comment) {
+        var p = buildCommentParagraph(getCommentText(comment), function (timeStr) {
+          openDetail(video.id, timeStr, { source: 'home' });
+        }, COMMENT_LIMIT_CARD);
+        commentsWrap.appendChild(p);
+      });
+    }
+    card.appendChild(commentsWrap);
+
+    var titleBtn = document.createElement('button');
+    titleBtn.type = 'button';
+    titleBtn.className = 'video-title-btn';
+    titleBtn.addEventListener('click', function () {
+      openDetail(video.id, '00:00', { source: 'home' });
+    });
+
+    var title = document.createElement('h3');
+    title.className = 'video-card-title';
+    title.textContent = video.title;
+    titleBtn.appendChild(title);
+
+    var meta = document.createElement('div');
+    meta.className = 'video-card-meta';
+    var chSpan = document.createElement('span');
+    chSpan.textContent = video.channelName;
+    var dot = document.createElement('span');
+    dot.textContent = '·';
+    var durSpan = document.createElement('span');
+    durSpan.textContent = '길이 ' + video.duration;
+    meta.appendChild(chSpan);
+    meta.appendChild(dot);
+    meta.appendChild(durSpan);
+    titleBtn.appendChild(meta);
+    card.appendChild(titleBtn);
+
+    var footer = document.createElement('div');
+    footer.className = 'video-card-footer';
+
+    var miniTags = document.createElement('div');
+    miniTags.className = 'mini-tags';
+    selectCardTagsForVideo(video).forEach(function (t) {
+      var span = document.createElement('span');
+      span.className = 'mini-tag';
+      span.textContent = t;
+      miniTags.appendChild(span);
+    });
+    footer.appendChild(miniTags);
+
+    var actionBar = document.createElement('div');
+    actionBar.className = 'card-action-bar';
+
+    var primaryActions = document.createElement('div');
+    primaryActions.className = 'card-primary-actions';
+    primaryActions.appendChild(createBookmarkToggleButton(video.id));
+    primaryActions.appendChild(createYouTubeLinkElement(video, '00:00'));
+    actionBar.appendChild(primaryActions);
+
+    var hideBtn = document.createElement('button');
+    hideBtn.type = 'button';
+    hideBtn.className = 'hide-channel-btn';
+    hideBtn.textContent = '이 채널 숨기기';
+    hideBtn.addEventListener('click', function () {
+      blockChannel(video.channelName, true, video.channelId);
+    });
+    actionBar.appendChild(hideBtn);
+
+    if (isAdminUser()) {
+      var homeHideKey = 'home:' + video.id;
+      var adminHideBtn = document.createElement('button');
+      adminHideBtn.type = 'button';
+      adminHideBtn.className = 'danger-outline-btn admin-hide-video-btn';
+      adminHideBtn.textContent = '이 영상 숨기기';
+      adminHideBtn.disabled = uiState.adminHideBusyId === video.id;
+      adminHideBtn.setAttribute('data-admin-hide-video-id', video.id);
+      adminHideBtn.addEventListener('click', function () {
+        uiState.confirmAdminHideKey = uiState.confirmAdminHideKey === homeHideKey ? null : homeHideKey;
+        renderHome();
+      });
+      actionBar.appendChild(adminHideBtn);
+    }
+
+    footer.appendChild(actionBar);
+    if (isAdminUser() && uiState.confirmAdminHideKey === 'home:' + video.id) {
+      footer.appendChild(createAdminHideConfirmBox(video.id, 'home'));
+    }
+    card.appendChild(footer);
+    return card;
+  }
+
+  function renderFeedStatusNotice() {
+    var isEmptyCollecting = serverState.feedCollecting && serverState.feedVideos.length === 0;
+    if (isEmptyCollecting) {
+      els.feedStatusNotice.textContent = '';
+      els.feedStatusNotice.classList.add('is-hidden');
+    } else if (serverState.feedNotice) {
+      els.feedStatusNotice.textContent = serverState.feedNotice;
+      els.feedStatusNotice.classList.remove('is-hidden');
+    } else if (serverState.feedCollecting) {
+      els.feedStatusNotice.textContent = '새 영상을 불러오는 중이에요. 잠시 뒤 자동으로 새로고침돼요.';
+      els.feedStatusNotice.classList.remove('is-hidden');
+    } else if (serverState.feedStale) {
+      els.feedStatusNotice.textContent = '최신 영상 수집에 실패해 이전에 저장한 목록을 보여 드려요.';
+      els.feedStatusNotice.classList.remove('is-hidden');
+    } else {
+      els.feedStatusNotice.textContent = '';
+      els.feedStatusNotice.classList.add('is-hidden');
+    }
+  }
+
+  function renderFeedPaginationFooter() {
+    if (!els.feedLoadMoreStatus) {
+      return;
+    }
+    clearElement(els.feedLoadMoreStatus);
+    els.feedLoadMoreStatus.classList.remove('is-error');
+
+    if (serverState.feedError || serverState.feedLoading) {
+      els.feedLoadMoreStatus.classList.add('is-hidden');
+      return;
+    }
+    if (serverState.feedCollecting && serverState.feedVideos.length === 0) {
+      els.feedLoadMoreStatus.classList.add('is-hidden');
+      return;
+    }
+
+    if (feedPagerState.loadingMore) {
+      var loadingText = document.createElement('p');
+      loadingText.className = 'feed-load-more-text';
+      loadingText.textContent = '더 불러오는 중이에요...';
+      els.feedLoadMoreStatus.appendChild(loadingText);
+      els.feedLoadMoreStatus.classList.remove('is-hidden');
+      return;
+    }
+
+    if (feedPagerState.loadMoreError) {
+      els.feedLoadMoreStatus.classList.add('is-error');
+      var errText = document.createElement('p');
+      errText.className = 'feed-load-more-text';
+      errText.textContent = feedPagerState.loadMoreError;
+      els.feedLoadMoreStatus.appendChild(errText);
+
+      var retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'secondary-btn';
+      retryBtn.textContent = '다시 시도';
+      retryBtn.addEventListener('click', function () {
+        loadMoreFeed({ retry: true });
+      });
+      els.feedLoadMoreStatus.appendChild(retryBtn);
+      els.feedLoadMoreStatus.classList.remove('is-hidden');
+      return;
+    }
+
+    if (feedPagerState.hasMore) {
+      if (typeof window.IntersectionObserver !== 'function') {
+        var manualMoreBtn = document.createElement('button');
+        manualMoreBtn.type = 'button';
+        manualMoreBtn.className = 'secondary-btn';
+        manualMoreBtn.textContent = '더 보기';
+        manualMoreBtn.addEventListener('click', function () {
+          loadMoreFeed();
+        });
+        els.feedLoadMoreStatus.appendChild(manualMoreBtn);
+        els.feedLoadMoreStatus.classList.remove('is-hidden');
+      } else {
+        els.feedLoadMoreStatus.classList.add('is-hidden');
+      }
+      return;
+    }
+
+    if (serverState.feedVideos.length > 0 && !serverState.feedCollecting) {
+      var endText = document.createElement('p');
+      endText.className = 'feed-load-more-text';
+      endText.textContent = '여기까지예요.';
+      els.feedLoadMoreStatus.appendChild(endText);
+      els.feedLoadMoreStatus.classList.remove('is-hidden');
+      return;
+    }
+
+    els.feedLoadMoreStatus.classList.add('is-hidden');
+  }
+
+  function renderHome() {
+    renderHardModeSwitch();
+    renderTags();
+    renderTodayPair();
+    renderFeedStatusNotice();
+
+    var isEmptyCollecting = serverState.feedCollecting && serverState.feedVideos.length === 0;
+
+    clearElement(els.homeVideoList);
+
+    if (serverState.feedError) {
+      var errBox = document.createElement('div');
+      errBox.className = 'error-state';
+      errBox.setAttribute('role', 'alert');
+
+      var errText = document.createElement('p');
+      errText.className = 'error-state-text';
+      errText.textContent = serverState.feedError;
+      errBox.appendChild(errText);
+
+      var retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'secondary-btn';
+      retryBtn.textContent = '다시 시도';
+      retryBtn.addEventListener('click', function () {
+        loadConfigAndMe();
+        loadFeed();
+        loadPicksToday();
+      });
+      errBox.appendChild(retryBtn);
+
+      els.homeVideoList.appendChild(errBox);
+      renderFeedPaginationFooter();
+      syncFeedSentinelObservation();
+      return;
+    }
+
+    if (isEmptyCollecting) {
+      var collectingBox = document.createElement('div');
+      collectingBox.className = 'empty-state';
+      collectingBox.setAttribute('role', 'status');
+      collectingBox.setAttribute('aria-live', 'polite');
+      collectingBox.textContent = serverState.feedNotice || DEFAULT_COLLECTING_NOTICE;
+      els.homeVideoList.appendChild(collectingBox);
+      renderFeedPaginationFooter();
+      syncFeedSentinelObservation();
+      return;
+    }
+
+    if (serverState.feedLoading && serverState.feedVideos.length === 0) {
+      var loading = document.createElement('div');
+      loading.className = 'empty-state';
+      loading.textContent = '영상을 불러오는 중이에요...';
+      els.homeVideoList.appendChild(loading);
+      renderFeedPaginationFooter();
+      syncFeedSentinelObservation();
+      return;
+    }
+
+    var videos = getVisibleFeedVideos();
+
+    if (videos.length === 0 && !feedPagerState.hasMore && !feedPagerState.loadingMore) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = uiState.activeTag
+        ? '내 채널 영상 중 해당 검색어(' + uiState.activeTag + ')와 일치하는 영상이 없습니다.'
+        : '표시할 영상이 없습니다. 내 페이지 > 내 채널 관리에서 내 채널을 확인해 주세요.';
+      els.homeVideoList.appendChild(empty);
+      renderFeedPaginationFooter();
+      syncFeedSentinelObservation();
+      return;
+    }
+
+    videos.forEach(function (video) {
+      els.homeVideoList.appendChild(createVideoCard(video));
+    });
+    renderFeedPaginationFooter();
+    syncFeedSentinelObservation();
+  }
+
+  /* ==================== 렌더링: 상세 ==================== */
+
+  function getDetailContextEntries() {
+    if (uiState.detailSource === 'bookmarks' && isLoggedIn()) {
+      return getVisibleBookmarkEntries();
+    }
+    return getVisibleFeedVideos().map(function (v) {
+      return {
+        kind: 'video',
+        videoId: v.id,
+        video: v
+      };
+    });
+  }
+
+  function getNextDetailEntry(currentVideoId, entries) {
+    if (entries.length === 0) {
+      return null;
+    }
+    var idx = -1;
+    for (var i = 0; i < entries.length; i += 1) {
+      if (entries[i].videoId === currentVideoId) {
+        idx = i;
+        break;
+      }
+    }
+
+    if (uiState.detailSource === 'bookmarks') {
+      if (idx === -1 || idx + 1 >= entries.length) {
+        return null;
+      }
+      return entries[idx + 1];
+    }
+
+    if (entries.length <= 1) {
+      return null;
+    }
+    if (idx === -1) {
+      return entries[0];
+    }
+    return entries[(idx + 1) % entries.length];
+  }
+
+  function updateDetailSelectedTime(video, timeStr, seekPlayer) {
+    uiState.detailTime = timeStr || '00:00';
+    els.detailSelectedTime.textContent = '선택한 시각: ' + uiState.detailTime;
+    if (video) {
+      els.detailYouTubeLink.href = buildYouTubeUrl(video, uiState.detailTime);
+      if (seekPlayer && getYouTubeVideoId(video) && ytPlayer && typeof ytPlayer.seekTo === 'function') {
+        try {
+          ytPlayer.seekTo(parseTimeToSeconds(uiState.detailTime), true);
+        } catch (e) {
+          // 무시
+        }
+      }
+    }
+  }
+
+  function renderDetailSidebar(entries, currentVideoId) {
+    var listLabel = (uiState.detailSource === 'bookmarks' && isLoggedIn()) ? '내 보관함 목록' : '영상 목록';
+    els.sidebarHeading.textContent = listLabel + ' (' + entries.length + '개)';
+    els.toggleSidebarBtn.setAttribute('aria-expanded', uiState.detailSidebarCollapsed ? 'false' : 'true');
+    els.toggleSidebarBtn.textContent = uiState.detailSidebarCollapsed ? '펼치기' : '접기';
+    els.detailSidebarList.classList.toggle('is-hidden', uiState.detailSidebarCollapsed);
+
+    clearElement(els.detailSidebarList);
+    if (entries.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = '표시할 영상 목록이 없습니다.';
+      els.detailSidebarList.appendChild(empty);
+      return;
+    }
+
+    entries.forEach(function (entry) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sidebar-item' +
+        (entry.videoId === currentVideoId ? ' is-current' : '') +
+        (entry.kind === 'missing' ? ' is-missing' : '');
+      btn.setAttribute('data-sidebar-video-id', entry.videoId);
+      btn.addEventListener('click', function () {
+        openDetail(entry.videoId, '00:00', {
+          source: uiState.detailSource,
+          keepMode: uiState.detailCommentMode
+        });
+      });
+
+      var top = document.createElement('div');
+      top.className = 'sidebar-item-top';
+
+      var thumb = document.createElement('div');
+      thumb.className = 'sidebar-thumb';
+      if (entry.kind === 'video') {
+        attachThumbnailImage(thumb, entry.video.id);
+        var thumbDur = document.createElement('span');
+        thumbDur.className = 'mini-thumb-duration';
+        thumbDur.textContent = entry.video.duration;
+        thumb.appendChild(thumbDur);
+      } else {
+        thumb.textContent = '없음';
+      }
+      top.appendChild(thumb);
+
+      var title = document.createElement('p');
+      title.className = 'sidebar-item-title';
+      title.textContent = entry.kind === 'video' ? entry.video.title : '재생할 수 없는 영상';
+      top.appendChild(title);
+
+      btn.appendChild(top);
+
+      var commentLine = document.createElement('p');
+      commentLine.className = 'sidebar-item-comment';
+      if (entry.kind === 'video') {
+        var firstComment = Array.isArray(entry.video.comments) && entry.video.comments.length > 0
+          ? getCommentText(entry.video.comments[0])
+          : '';
+        commentLine.textContent = firstComment;
+      } else {
+        commentLine.textContent = '재생할 수 없는 영상이에요';
+      }
+      btn.appendChild(commentLine);
+
+      els.detailSidebarList.appendChild(btn);
+    });
+  }
+
+  function renderDetailTimeline(video, buckets) {
+    clearElement(els.detailTimelineBars);
+    clearElement(els.detailBucketsGrid);
+    els.detailTimelineEnd.textContent = video.duration;
+
+    var totalMinutes = Math.floor((video.durationSec || 0) / 60);
+    var maxBucketMinute = buckets.reduce(function (acc, b) {
+      return b.minute > acc ? b.minute : acc;
+    }, 0);
+    var slotCount = Math.max(totalMinutes + 1, maxBucketMinute + 1, 10);
+
+    var bucketMap = {};
+    var maxCount = 1;
+    buckets.forEach(function (b) {
+      bucketMap[b.minute] = b;
+      if (b.count > maxCount) {
+        maxCount = b.count;
+      }
+    });
+
+    for (var m = 0; m < slotCount; m += 1) {
+      var bInfo = bucketMap[m];
+      var count = bInfo ? bInfo.count : 0;
+
+      var slotBtn = document.createElement('button');
+      slotBtn.type = 'button';
+      slotBtn.className = 'timeline-bar-slot' +
+        (count >= 2 ? ' has-many' : (count === 1 ? ' has-mentions' : ''));
+      slotBtn.setAttribute('aria-label', formatMinuteBucketLabel(m) + ' 댓글 ' + count + '개 언급');
+
+      var fill = document.createElement('span');
+      fill.className = 'timeline-bar-fill';
+      var pct = count === 0 ? 8 : Math.max(24, Math.round((count / maxCount) * 100));
+      fill.style.height = pct + '%';
+      slotBtn.appendChild(fill);
+
+      if (bInfo) {
+        slotBtn.addEventListener('click', (function (ts) {
+          return function () {
+            updateDetailSelectedTime(video, ts, true);
+          };
+        })(bInfo.sampleTime));
+      } else {
+        slotBtn.disabled = true;
+      }
+
+      els.detailTimelineBars.appendChild(slotBtn);
+    }
+
+    if (buckets.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = '시각이 언급된 댓글이 없습니다.';
+      els.detailBucketsGrid.appendChild(empty);
+      return;
+    }
+
+    buckets.forEach(function (bucket) {
+      var card = document.createElement('div');
+      card.className = 'bucket-card';
+
+      var head = document.createElement('div');
+      head.className = 'bucket-card-head';
+
+      var countText = document.createElement('span');
+      countText.className = 'bucket-count-text';
+      countText.textContent = formatMinuteBucketLabel(bucket.minute) + ' 댓글 ' + bucket.count + '개 언급';
+      head.appendChild(countText);
+
+      var jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'jump-from-btn';
+      jumpBtn.textContent = '여기부터 보기';
+      jumpBtn.addEventListener('click', function () {
+        updateDetailSelectedTime(video, bucket.sampleTime, true);
+      });
+      head.appendChild(jumpBtn);
+
+      card.appendChild(head);
+
+      if (bucket.previewText) {
+        var preview = buildCommentParagraph(
+          bucket.previewText,
+          function (timeStr) {
+            updateDetailSelectedTime(video, timeStr, true);
+          },
+          COMMENT_LIMIT_BUCKET,
+          'bucket-preview'
+        );
+        if (bucket.previewCommentId) {
+          preview.setAttribute('data-bucket-comment-id', bucket.previewCommentId);
+        }
+        card.appendChild(preview);
+      }
+
+      els.detailBucketsGrid.appendChild(card);
+    });
+  }
+
+  function renderDetail() {
+    var videoId = uiState.detailVideoId;
+    var cached = videoId ? serverState.detailCache[videoId] : null;
+    var knownVideo = cached ? cached.video : findKnownVideoById(videoId);
+    var bookmarkEntry = uiState.detailSource === 'bookmarks' ? findBookmarkEntryById(videoId) : null;
+
+    var isMissingBookmark = Boolean(
+      bookmarkEntry && !bookmarkEntry.video && !knownVideo
+    ) || Boolean(
+      !knownVideo &&
+      !serverState.detailLoading &&
+      uiState.detailSource === 'bookmarks' &&
+      isBookmarked(videoId)
+    );
+
+    var isNotFoundError = serverState.detailErrorCode === 'not_found';
+
+    if (isNotFoundError) {
+      destroyYouTubePlayer();
+      els.detailLayout.classList.add('is-hidden');
+      els.detailErrorBox.classList.remove('is-hidden');
+      els.detailErrorMessage.textContent = '이 영상을 더 이상 볼 수 없어요';
+      els.detailRetryBtn.classList.add('is-hidden');
+      els.detailYouTubeLink.classList.add('is-hidden');
+      els.detailNextBtn.classList.add('is-hidden');
+      els.detailNextBtn.onclick = null;
+      return;
+    }
+
+    if (!knownVideo && serverState.detailError && !isMissingBookmark) {
+      destroyYouTubePlayer();
+      els.detailLayout.classList.add('is-hidden');
+      els.detailErrorBox.classList.remove('is-hidden');
+      els.detailErrorMessage.textContent = serverState.detailError;
+      els.detailRetryBtn.classList.remove('is-hidden');
+      els.detailYouTubeLink.classList.add('is-hidden');
+      els.detailNextBtn.classList.add('is-hidden');
+      els.detailNextBtn.onclick = null;
+      return;
+    }
+
+    els.detailErrorBox.classList.add('is-hidden');
+    els.detailLayout.classList.remove('is-hidden');
+
+    var contextEntries = getDetailContextEntries();
+    renderDetailSidebar(contextEntries, videoId);
+
+    var saved = isBookmarked(videoId);
+    els.detailBookmarkBtn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+    els.detailBookmarkLabel.textContent = saved ? '보관함에서 빼기' : '보관함에 담기';
+
+    els.autoplayNextToggle.checked = uiState.autoPlayNext;
+
+    var nextEntry = getNextDetailEntry(videoId, contextEntries);
+    if (uiState.detailSource === 'bookmarks' && isLoggedIn()) {
+      els.detailNextBtn.classList.remove('is-hidden');
+      if (nextEntry) {
+        els.detailNextBtn.disabled = false;
+        els.detailNextBtn.textContent = '다음 영상';
+        els.detailNextBtn.onclick = function () {
+          openDetail(nextEntry.videoId, '00:00', {
+            source: 'bookmarks',
+            keepMode: uiState.detailCommentMode
+          });
+        };
+      } else {
+        els.detailNextBtn.disabled = true;
+        els.detailNextBtn.textContent = '마지막 영상';
+        els.detailNextBtn.onclick = null;
+      }
+    } else if (nextEntry) {
+      els.detailNextBtn.classList.remove('is-hidden');
+      els.detailNextBtn.disabled = false;
+      els.detailNextBtn.textContent = '다음 영상';
+      els.detailNextBtn.onclick = function () {
+        openDetail(nextEntry.videoId, '00:00', {
+          source: 'home',
+          keepMode: uiState.detailCommentMode
+        });
+      };
+    } else {
+      els.detailNextBtn.classList.add('is-hidden');
+      els.detailNextBtn.onclick = null;
+    }
+
+    if (isMissingBookmark) {
+      destroyYouTubePlayer();
+      els.detailPlaceholderLabel.textContent = '재생할 수 없는 영상';
+      setPlaybackNotice('재생할 수 없는 영상이에요. 내 보관함에서 직접 빼 주세요.');
+      els.detailSelectedTime.textContent = '선택한 시각: 00:00';
+      els.detailYouTubeLink.classList.add('is-hidden');
+      els.detailTitle.textContent = '재생할 수 없는 영상';
+      els.detailChannel.textContent = '영상 ID: ' + videoId;
+      els.detailDuration.textContent = '';
+      clearElement(els.detailTags);
+      els.detailCommentsSection.classList.add('is-hidden');
+      return;
+    }
+
+    if (!knownVideo) {
+      destroyYouTubePlayer();
+      els.detailPlaceholderLabel.textContent = '영상 정보를 불러오는 중이에요...';
+      setPlaybackNotice('');
+      els.detailSelectedTime.textContent = '선택한 시각: ' + uiState.detailTime;
+      els.detailYouTubeLink.classList.add('is-hidden');
+      els.detailTitle.textContent = '불러오는 중...';
+      els.detailChannel.textContent = '';
+      els.detailDuration.textContent = '';
+      clearElement(els.detailTags);
+      els.detailCommentsSection.classList.add('is-hidden');
+      return;
+    }
+
+    var video = knownVideo;
+    els.detailYouTubeLink.classList.remove('is-hidden');
+    els.detailCommentsSection.classList.remove('is-hidden');
+    els.detailPlaceholderLabel.textContent = '영상 재생 영역 자리표시';
+    setPlaybackNotice(serverState.detailError ? serverState.detailError : '');
+
+    updateDetailSelectedTime(video, uiState.detailTime, false);
+
+    if (getYouTubeVideoId(video)) {
+      mountYouTubePlayerForVideo(video, parseTimeToSeconds(uiState.detailTime));
+    } else {
+      destroyYouTubePlayer();
+    }
+
+    els.detailTitle.textContent = video.title;
+    els.detailChannel.textContent = video.channelName;
+    els.detailDuration.textContent = '길이 ' + video.duration;
+
+    clearElement(els.detailTags);
+    selectCardTagsForVideo(video).forEach(function (t) {
+      var span = document.createElement('span');
+      span.className = 'mini-tag';
+      span.textContent = t;
+      els.detailTags.appendChild(span);
+    });
+
+    var comments = cached ? cached.comments : video.comments;
+    var isBucketsMode = uiState.detailCommentMode === 'buckets';
+    els.modeLinksBtn.classList.toggle('is-active', !isBucketsMode);
+    els.modeBucketsBtn.classList.toggle('is-active', isBucketsMode);
+
+    if (isBucketsMode) {
+      var buckets = computeMinuteBuckets(comments);
+      renderDetailTimeline(video, buckets);
+      els.detailTimelinePanel.classList.remove('is-hidden');
+    } else {
+      els.detailTimelinePanel.classList.add('is-hidden');
+    }
+
+    els.commentsListHeading.textContent = '댓글 시간 링크 목록 (' + comments.length + '개)';
+    els.toggleCommentsBtn.setAttribute('aria-expanded', uiState.detailCommentsCollapsed ? 'false' : 'true');
+    els.toggleCommentsBtn.textContent = uiState.detailCommentsCollapsed ? '펼치기' : '접기';
+    els.detailNoTimestampNote.classList.toggle('is-hidden', !video.noTimestampNote || uiState.detailCommentsCollapsed);
+    els.detailCommentsBody.classList.toggle('is-hidden', uiState.detailCommentsCollapsed);
+
+    clearElement(els.detailCommentsBody);
+    if (!cached && serverState.detailLoading && comments.length === 0) {
+      var loadingNote = document.createElement('p');
+      loadingNote.className = 'no-timestamp-note';
+      loadingNote.textContent = '댓글을 불러오는 중이에요...';
+      els.detailCommentsBody.appendChild(loadingNote);
+    } else if (comments.length === 0) {
+      var emptyNote = document.createElement('p');
+      emptyNote.className = 'no-timestamp-note';
+      emptyNote.textContent = '표시할 댓글이 없어요.';
+      els.detailCommentsBody.appendChild(emptyNote);
+    } else {
+      comments.forEach(function (comment) {
+        var p = buildCommentParagraph(getCommentText(comment), function (timeStr) {
+          updateDetailSelectedTime(video, timeStr, true);
+        }, COMMENT_LIMIT_DETAIL);
+        els.detailCommentsBody.appendChild(p);
+      });
+    }
+  }
+
+  /* ==================== 렌더링: 내 페이지 ==================== */
+
+  // 이 링크는 편의일 뿐이며 운영자 접근 통제는 서버 가드가 맡는다.
+  function syncAdminManageLink() {
+    if (!els.authLoggedInActions) {
+      return;
+    }
+    var existing = document.getElementById('admin-manage-link');
+    if (isAdminUser()) {
+      if (!existing) {
+        var link = document.createElement('a');
+        link.id = 'admin-manage-link';
+        link.href = '/admin.html';
+        link.className = 'accent-btn admin-home-link';
+        link.textContent = '운영자 관리';
+        els.authLoggedInActions.appendChild(link);
+      }
+    } else if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+  }
+
+  function renderInfoTab() {
+    var logged = isLoggedIn();
+    els.infoLoggedOutView.classList.toggle('is-hidden', logged);
+    els.infoLoggedInView.classList.toggle('is-hidden', !logged);
+    syncAdminManageLink();
+
+    if (logged) {
+      els.authUserEmail.textContent = serverState.user && serverState.user.email
+        ? serverState.user.email
+        : '';
+      var isDevOnly = Boolean(serverState.config && !serverState.config.googleClientId && serverState.config.devLogin);
+      els.authModeBadge.classList.toggle('is-hidden', !isDevOnly);
+      return;
+    }
+
+    var cfg = serverState.config;
+    if (!cfg) {
+      els.googleSigninSection.classList.add('is-hidden');
+      els.devLoginSection.classList.add('is-hidden');
+      els.authUnconfiguredSection.classList.add('is-hidden');
+      if (serverState.configError) {
+        setAuthNotice(serverState.configError, true);
+      } else {
+        setAuthNotice('서버 설정을 불러오는 중이에요.', false);
+      }
+      return;
+    }
+
+    if (els.authNotice.textContent === '서버 설정을 불러오는 중이에요.') {
+      setAuthNotice('', false);
+    }
+
+    if (cfg.googleClientId) {
+      els.googleSigninSection.classList.remove('is-hidden');
+      els.devLoginSection.classList.add('is-hidden');
+      els.authUnconfiguredSection.classList.add('is-hidden');
+      mountGoogleSignInButton(cfg.googleClientId);
+    } else if (cfg.devLogin) {
+      els.googleSigninSection.classList.add('is-hidden');
+      els.devLoginSection.classList.remove('is-hidden');
+      els.authUnconfiguredSection.classList.add('is-hidden');
+    } else {
+      els.googleSigninSection.classList.add('is-hidden');
+      els.devLoginSection.classList.add('is-hidden');
+      els.authUnconfiguredSection.classList.remove('is-hidden');
+    }
+  }
+
+  function renderBookmarksTab() {
+    var logged = isLoggedIn();
+    els.bookmarksLockedView.classList.toggle('is-hidden', logged);
+    els.bookmarksUnlockedView.classList.toggle('is-hidden', !logged);
+    if (!logged) {
+      return;
+    }
+
+    clearElement(els.bookmarksList);
+
+    if (serverState.myStateError) {
+      els.bookmarksHeading.textContent = '내 보관함';
+      els.playBookmarksStartBtn.disabled = true;
+      var errBox = document.createElement('div');
+      errBox.className = 'error-state';
+      errBox.setAttribute('role', 'alert');
+      var errText = document.createElement('p');
+      errText.className = 'error-state-text';
+      errText.textContent = serverState.myStateError;
+      errBox.appendChild(errText);
+      var retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.className = 'secondary-btn';
+      retryBtn.textContent = '다시 시도';
+      retryBtn.addEventListener('click', function () {
+        loadMyState();
+      });
+      errBox.appendChild(retryBtn);
+      els.bookmarksList.appendChild(errBox);
+      return;
+    }
+
+    var entries = getVisibleBookmarkEntries();
+    els.bookmarksHeading.textContent = '내 보관함 (' + entries.length + '개)';
+    els.playBookmarksStartBtn.disabled = entries.length === 0;
+
+    if (serverState.myStateLoading && entries.length === 0) {
+      var loading = document.createElement('div');
+      loading.className = 'empty-state';
+      loading.textContent = '보관함을 불러오는 중이에요...';
+      els.bookmarksList.appendChild(loading);
+      return;
+    }
+
+    if (entries.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = '보관함에 담은 영상이 없어요. 영상 카드나 상세 화면에서 담아 보세요.';
+      els.bookmarksList.appendChild(empty);
+      return;
+    }
+
+    entries.forEach(function (entry, index) {
+      var row = document.createElement('article');
+      row.className = 'bookmark-row' + (entry.kind === 'missing' ? ' is-missing' : '');
+      row.setAttribute('data-bookmark-row-id', entry.videoId);
+
+      var mainBtn = document.createElement('button');
+      mainBtn.type = 'button';
+      mainBtn.className = 'bookmark-row-main';
+      mainBtn.addEventListener('click', function () {
+        openDetail(entry.videoId, '00:00', { source: 'bookmarks' });
+      });
+
+      var thumb = document.createElement('div');
+      thumb.className = 'bookmark-thumb';
+      if (entry.kind === 'video') {
+        attachThumbnailImage(thumb, entry.video.id);
+        var bmDur = document.createElement('span');
+        bmDur.className = 'mini-thumb-duration';
+        bmDur.textContent = entry.video.duration;
+        thumb.appendChild(bmDur);
+      } else {
+        thumb.textContent = '재생 불가';
+      }
+      mainBtn.appendChild(thumb);
+
+      var info = document.createElement('div');
+      info.className = 'bookmark-info';
+
+      var title = document.createElement('h4');
+      title.className = 'bookmark-title';
+      title.textContent = entry.kind === 'video' ? entry.video.title : '재생할 수 없는 영상';
+      info.appendChild(title);
+
+      var meta = document.createElement('div');
+      meta.className = 'bookmark-meta';
+
+      var sub = document.createElement('span');
+      if (entry.kind === 'video') {
+        sub.textContent = entry.video.channelName + ' · 길이 ' + entry.video.duration;
+      } else {
+        sub.textContent = '재생할 수 없는 영상 (' + entry.videoId + ')';
+      }
+      meta.appendChild(sub);
+
+      info.appendChild(meta);
+      mainBtn.appendChild(info);
+      row.appendChild(mainBtn);
+
+      var controls = document.createElement('div');
+      controls.className = 'bookmark-row-controls';
+
+      var upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'order-btn';
+      upBtn.textContent = '위로';
+      upBtn.disabled = index === 0;
+      upBtn.addEventListener('click', function () {
+        moveVisibleBookmark(entry.videoId, -1);
+      });
+      controls.appendChild(upBtn);
+
+      var downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = 'order-btn';
+      downBtn.textContent = '아래로';
+      downBtn.disabled = index === entries.length - 1;
+      downBtn.addEventListener('click', function () {
+        moveVisibleBookmark(entry.videoId, 1);
+      });
+      controls.appendChild(downBtn);
+
+      var removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'item-action-btn';
+      removeBtn.textContent = '빼기';
+      removeBtn.addEventListener('click', function () {
+        removeBookmarkById(entry.videoId);
+      });
+      controls.appendChild(removeBtn);
+
+      row.appendChild(controls);
+      els.bookmarksList.appendChild(row);
+    });
+  }
+
+  function renderChannelsTab() {
+    var logged = isLoggedIn();
+    els.channelsLockedView.classList.toggle('is-hidden', logged);
+    els.channelsUnlockedView.classList.toggle('is-hidden', !logged);
+    if (!logged) {
+      return;
+    }
+
+    if (serverState.myStateError) {
+      setChannelFeedback(serverState.myStateError, true);
+    }
+
+    var myChannels = serverState.myState.myChannels;
+    var blockedChannels = serverState.myState.blockedChannels;
+
+    clearElement(els.myChannelsList);
+    if (myChannels.length === 0) {
+      var emptyMy = document.createElement('li');
+      emptyMy.className = 'empty-state';
+      emptyMy.textContent = '내 채널이 비어 있습니다. 위 입력창에서 채널을 추가해 보세요.';
+      els.myChannelsList.appendChild(emptyMy);
+    } else {
+      myChannels.forEach(function (entry) {
+        var li = document.createElement('li');
+        li.className = 'channel-item';
+        li.setAttribute('data-channel-key', entry.key);
+
+        var infoWrap = document.createElement('div');
+        infoWrap.className = 'channel-item-info';
+
+        var span = document.createElement('span');
+        span.className = 'channel-name';
+        span.textContent = entry.name;
+        infoWrap.appendChild(span);
+
+        li.appendChild(infoWrap);
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'item-action-btn';
+        btn.textContent = '빼기';
+        btn.addEventListener('click', function () {
+          removeMyChannel(entry);
+        });
+        li.appendChild(btn);
+
+        els.myChannelsList.appendChild(li);
+      });
+    }
+
+    clearElement(els.blockedChannelsList);
+    if (blockedChannels.length === 0) {
+      var emptyBlocked = document.createElement('li');
+      emptyBlocked.className = 'empty-state';
+      emptyBlocked.textContent = '차단한 채널이 없습니다.';
+      els.blockedChannelsList.appendChild(emptyBlocked);
+    } else {
+      blockedChannels.forEach(function (entry) {
+        var li = document.createElement('li');
+        li.className = 'channel-item';
+        li.setAttribute('data-blocked-key', entry.key);
+
+        var infoWrap = document.createElement('div');
+        infoWrap.className = 'channel-item-info';
+
+        var span = document.createElement('span');
+        span.className = 'channel-name';
+        span.textContent = entry.name;
+        infoWrap.appendChild(span);
+
+        li.appendChild(infoWrap);
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'item-action-btn';
+        btn.textContent = '해제';
+        btn.addEventListener('click', function () {
+          unblockChannel(entry);
+        });
+        li.appendChild(btn);
+
+        els.blockedChannelsList.appendChild(li);
+      });
+    }
+  }
+
+  function renderMypage() {
+    els.mypageTabButtons.forEach(function (btn) {
+      var tab = btn.getAttribute('data-mypage-tab');
+      var active = tab === uiState.mypageTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      btn.tabIndex = active ? 0 : -1;
+    });
+
+    els.panelInfo.classList.toggle('is-hidden', uiState.mypageTab !== 'info');
+    els.panelBookmarks.classList.toggle('is-hidden', uiState.mypageTab !== 'bookmarks');
+    els.panelChannels.classList.toggle('is-hidden', uiState.mypageTab !== 'channels');
+
+    if (uiState.mypageTab === 'info') {
+      renderInfoTab();
+    } else if (uiState.mypageTab === 'bookmarks') {
+      renderBookmarksTab();
+    } else if (uiState.mypageTab === 'channels') {
+      renderChannelsTab();
+    }
+  }
+
+  function updateViewVisibility() {
+    var leavingDetail = uiState.view !== 'detail';
+    if (leavingDetail) {
+      destroyYouTubePlayer();
+      uiState.pendingAutoStart = false;
+    }
+
+    els.viewHome.classList.toggle('is-hidden', uiState.view !== 'home');
+    els.viewDetail.classList.toggle('is-hidden', uiState.view !== 'detail');
+    els.viewMypage.classList.toggle('is-hidden', uiState.view !== 'mypage');
+    els.openMypageBtn.classList.toggle('is-active', uiState.view === 'mypage');
+    syncFeedPolling();
+    syncFeedSentinelObservation();
+    scheduleScrollTopUpdate();
+  }
+
+  function renderAll() {
+    updateViewVisibility();
+    syncAdminManageLink();
+    if (uiState.view === 'home') {
+      renderHome();
+    } else if (uiState.view === 'detail') {
+      renderDetail();
+    } else if (uiState.view === 'mypage') {
+      renderMypage();
+    }
+  }
+
+  /* ==================== 라우팅 / 내비게이션 ==================== */
+
+  function setHashSilently(hashStr) {
+    try {
+      if (window.location.hash !== hashStr) {
+        window.location.hash = hashStr;
+      }
+    } catch (e) {
+      // 무시
+    }
+  }
+
+  function navigateToHome() {
+    uiState.view = 'home';
+    setHashSilently('#home');
+    renderAll();
+    window.scrollTo(0, 0);
+  }
+
+  function navigateToMypage(tabName, options) {
+    var opts = options || {};
+    var tab = MYPAGE_TABS.indexOf(tabName) !== -1 ? tabName : 'info';
+    uiState.view = 'mypage';
+    uiState.mypageTab = tab;
+    if (tab === 'channels') {
+      els.resetConfirmBox.classList.add('is-hidden');
+    }
+    if (tab === 'info') {
+      els.withdrawConfirmBox.classList.add('is-hidden');
+    }
+    setHashSilently('#mypage/' + tab);
+    renderAll();
+    if (opts.focusTab) {
+      var targetBtn = document.getElementById('tab-mypage-' + tab);
+      if (targetBtn) {
+        targetBtn.focus();
+      }
+    }
+    if (!opts.keepScroll) {
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function openDetail(videoId, timeStr, options) {
+    var opts = options || {};
+    if (!videoId) {
+      navigateToHome();
+      return;
+    }
+    var source = opts.source || uiState.detailSource || 'home';
+    uiState.detailSource = source;
+    uiState.detailVideoId = videoId;
+    uiState.detailTime = timeStr || '00:00';
+    uiState.detailCommentMode = opts.keepMode || 'links';
+    uiState.pendingAutoStart = Boolean(opts.autoStart);
+    uiState.view = 'detail';
+    serverState.detailError = null;
+    serverState.detailErrorCode = null;
+    if (!opts.skipHash) {
+      setHashSilently('#detail/' + encodeURIComponent(videoId));
+    }
+    renderAll();
+
+    // 보관함에서 재생 불가(video:null) 항목을 연 경우 불필요한 404 호출 생략
+    var bmEntry = source === 'bookmarks' ? findBookmarkEntryById(videoId) : null;
+    if (!(bmEntry && !bmEntry.video)) {
+      loadVideoDetail(videoId);
+    }
+    window.scrollTo(0, 0);
+  }
+
+  function applyHash() {
+    var hash = window.location.hash || '#home';
+    if (hash === '#channels') {
+      navigateToMypage('channels');
+      return;
+    }
+    if (hash === '#mypage' || hash === '#mypage/') {
+      navigateToMypage('info');
+      return;
+    }
+    if (hash.indexOf('#mypage/') === 0) {
+      var tab = hash.slice('#mypage/'.length);
+      navigateToMypage(MYPAGE_TABS.indexOf(tab) !== -1 ? tab : 'info');
+      return;
+    }
+    if (hash.indexOf('#detail/') === 0) {
+      var id = '';
+      try {
+        id = decodeURIComponent(hash.slice('#detail/'.length));
+      } catch (e) {
+        id = '';
+      }
+      if (id) {
+        openDetail(id, uiState.detailVideoId === id ? uiState.detailTime : '00:00', {
+          source: uiState.detailSource || 'home',
+          keepMode: uiState.detailCommentMode,
+          skipHash: true
+        });
+        return;
+      }
+      uiState.view = 'home';
+      renderAll();
+      return;
+    }
+    uiState.view = 'home';
+    renderAll();
+  }
+
+  /* ==================== 이벤트 연결 ==================== */
+
+  els.brandHomeBtn.addEventListener('click', function () {
+    navigateToHome();
+  });
+
+  els.openMypageBtn.addEventListener('click', function () {
+    setChannelFeedback('', false);
+    setAuthNotice('', false);
+    setAuthLoggedInNotice('', false);
+    navigateToMypage('info');
+  });
+
+  if (els.hardModeSwitch) {
+    els.hardModeSwitch.addEventListener('click', function () {
+      uiState.hardMode = !uiState.hardMode;
+      writeHardModeStorage(uiState.hardMode);
+      if (!uiState.hardMode && uiState.activeTag && isHardTagTextForUi(uiState.activeTag)) {
+        uiState.activeTag = null;
+      }
+      renderHardModeSwitch();
+      loadConfigAndMe();
+      loadFeed();
+      loadPicksToday();
+    });
+  }
+
+  if (els.toggleTodayPickBtn) {
+    els.toggleTodayPickBtn.addEventListener('click', function () {
+      uiState.todayPickCollapsed = !uiState.todayPickCollapsed;
+      writeTodayPickCollapsedStorage(uiState.todayPickCollapsed);
+      applyTodayPickCollapseState();
+    });
+  }
+
+  els.clearTagBtn.addEventListener('click', function () {
+    uiState.activeTag = null;
+    loadFeed();
+  });
+
+  els.detailBackBtn.addEventListener('click', function () {
+    if (uiState.detailSource === 'bookmarks') {
+      navigateToMypage('bookmarks');
+    } else {
+      navigateToHome();
+    }
+  });
+
+  els.detailRetryBtn.addEventListener('click', function () {
+    if (uiState.detailVideoId) {
+      loadVideoDetail(uiState.detailVideoId);
+    }
+  });
+
+  els.detailBookmarkBtn.addEventListener('click', function () {
+    if (uiState.detailVideoId) {
+      toggleBookmark(uiState.detailVideoId);
+    }
+  });
+
+  els.autoplayNextToggle.addEventListener('change', function () {
+    uiState.autoPlayNext = Boolean(els.autoplayNextToggle.checked);
+  });
+
+  els.toggleSidebarBtn.addEventListener('click', function () {
+    uiState.detailSidebarCollapsed = !uiState.detailSidebarCollapsed;
+    renderDetail();
+  });
+
+  els.toggleCommentsBtn.addEventListener('click', function () {
+    uiState.detailCommentsCollapsed = !uiState.detailCommentsCollapsed;
+    renderDetail();
+  });
+
+  els.modeLinksBtn.addEventListener('click', function () {
+    uiState.detailCommentMode = 'links';
+    renderDetail();
+  });
+
+  els.modeBucketsBtn.addEventListener('click', function () {
+    uiState.detailCommentMode = 'buckets';
+    renderDetail();
+  });
+
+  els.mypageBackBtn.addEventListener('click', function () {
+    navigateToHome();
+  });
+
+  els.mypageTabButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var tab = btn.getAttribute('data-mypage-tab');
+      navigateToMypage(tab, { keepScroll: true });
+    });
+  });
+
+  els.mypageTablist.addEventListener('keydown', function (event) {
+    var currentIdx = MYPAGE_TABS.indexOf(uiState.mypageTab);
+    if (currentIdx === -1) {
+      return;
+    }
+    var nextIdx = null;
+    if (event.key === 'ArrowRight') {
+      nextIdx = (currentIdx + 1) % MYPAGE_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIdx = (currentIdx - 1 + MYPAGE_TABS.length) % MYPAGE_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIdx = 0;
+    } else if (event.key === 'End') {
+      nextIdx = MYPAGE_TABS.length - 1;
+    }
+    if (nextIdx !== null) {
+      event.preventDefault();
+      navigateToMypage(MYPAGE_TABS[nextIdx], { focusTab: true, keepScroll: true });
+    }
+  });
+
+  // 모바일 가로 스와이프
+  var swipeStartX = 0;
+  var swipeStartY = 0;
+  var swipeTracking = false;
+
+  els.mypagePanels.addEventListener('touchstart', function (event) {
+    if (!event.touches || event.touches.length !== 1) {
+      swipeTracking = false;
+      return;
+    }
+    var targetTag = event.target && event.target.tagName ? event.target.tagName.toUpperCase() : '';
+    if (targetTag === 'INPUT' || targetTag === 'TEXTAREA' || targetTag === 'SELECT') {
+      swipeTracking = false;
+      return;
+    }
+    swipeStartX = event.touches[0].clientX;
+    swipeStartY = event.touches[0].clientY;
+    swipeTracking = true;
+  }, { passive: true });
+
+  els.mypagePanels.addEventListener('touchend', function (event) {
+    if (!swipeTracking || !event.changedTouches || event.changedTouches.length !== 1) {
+      swipeTracking = false;
+      return;
+    }
+    swipeTracking = false;
+    var dx = event.changedTouches[0].clientX - swipeStartX;
+    var dy = event.changedTouches[0].clientY - swipeStartY;
+    if (Math.abs(dx) < 50 || Math.abs(dx) <= Math.abs(dy) * 1.5) {
+      return;
+    }
+    var idx = MYPAGE_TABS.indexOf(uiState.mypageTab);
+    if (idx === -1) {
+      return;
+    }
+    if (dx < 0 && idx + 1 < MYPAGE_TABS.length) {
+      navigateToMypage(MYPAGE_TABS[idx + 1], { keepScroll: true });
+    } else if (dx > 0 && idx - 1 >= 0) {
+      navigateToMypage(MYPAGE_TABS[idx - 1], { keepScroll: true });
+    }
+  }, { passive: true });
+
+  // 내 정보: 시험용 이메일 로그인 / 로그아웃 / 탈퇴
+  els.devLoginForm.addEventListener('submit', handleDevLoginSubmit);
+  els.logoutBtn.addEventListener('click', handleLogout);
+  els.withdrawBtn.addEventListener('click', function () {
+    els.withdrawConfirmBox.classList.toggle('is-hidden');
+  });
+  els.withdrawConfirmYes.addEventListener('click', handleWithdrawAccount);
+  els.withdrawConfirmNo.addEventListener('click', function () {
+    els.withdrawConfirmBox.classList.add('is-hidden');
+  });
+
+  // 잠금 화면에서 '내 정보로 가기'
+  els.bookmarksGoInfoBtn.addEventListener('click', function () {
+    navigateToMypage('info');
+  });
+
+  els.channelsGoInfoBtn.addEventListener('click', function () {
+    navigateToMypage('info');
+  });
+
+  // 내 보관함: 처음부터 재생
+  els.playBookmarksStartBtn.addEventListener('click', function () {
+    if (!isLoggedIn()) {
+      showInfoToast('로그인이 필요해요');
+      return;
+    }
+    var entries = getVisibleBookmarkEntries();
+    if (entries.length === 0) {
+      return;
+    }
+    openDetail(entries[0].videoId, '00:00', {
+      source: 'bookmarks',
+      autoStart: entries[0].kind === 'video'
+    });
+  });
+
+  // 내 채널 관리
+  els.addMyChannelForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    addMyChannel(els.myChannelInput.value);
+    els.myChannelInput.value = '';
+  });
+
+  els.addBlockedChannelForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    blockChannel(els.blockedChannelInput.value, false);
+    els.blockedChannelInput.value = '';
+  });
+
+  els.resetStateBtn.addEventListener('click', function () {
+    els.resetConfirmBox.classList.toggle('is-hidden');
+  });
+
+  els.resetConfirmYes.addEventListener('click', function () {
+    resetChannelsOnly();
+  });
+
+  els.resetConfirmNo.addEventListener('click', function () {
+    els.resetConfirmBox.classList.add('is-hidden');
+  });
+
+  els.hideToastUndo.addEventListener('click', function () {
+    undoLastHiddenChannel();
+  });
+
+  if (els.scrollTopBtn) {
+    els.scrollTopBtn.addEventListener('click', function () {
+      scrollToPageTop();
+    });
+  }
+
+  window.addEventListener('scroll', scheduleScrollTopUpdate, { passive: true });
+  window.addEventListener('resize', scheduleScrollTopUpdate, { passive: true });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      pauseYouTubePlayer();
+      clearFeedPollTimer();
+      syncFeedSentinelObservation();
+    } else {
+      syncFeedPolling();
+      syncFeedSentinelObservation();
+    }
+  });
+
+  window.addEventListener('hashchange', applyHash);
+
+  setupPlayerVisibilityObserver();
+  setupFeedSentinelObserver();
+  applyHash();
+  updateScrollTopButton();
+  loadConfigAndMe();
+  loadFeed();
+  loadPicksToday();
+})();

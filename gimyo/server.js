@@ -1,0 +1,82 @@
+const http = require('node:http');
+const {createCollection}=require('./src/collection');
+const { loadConfig } = require('./src/config');
+const { createRouter } = require('./src/http');
+const { openDb } = require('./src/db');
+const { createSessions, parseCookie } = require('./src/session');
+const { createAuth } = require('./src/auth');
+const { registerAuthRoutes, registerFeedRoutes, registerUserDataRoutes, registerPickRoutes, registerCommentRoutes, registerAdminRoutes } = require('./src/routes');
+const { createYoutube } = require('./src/youtube');
+const { createCollector } = require('./src/collector');
+const { createFeed, loadFixtures } = require('./src/feed');
+const { createUserData } = require('./src/userdata');
+const { createPicks } = require('./src/picks');
+const { createComments } = require('./src/comments');
+const { createAdmin, adminGuard } = require('./src/admin');
+
+// Returns an unbound HTTP server. An injected database remains caller-owned.
+function createApp(config, deps = {}) {
+  const db = deps.db || openDb(config.dbPath);
+  const router = deps.router || createRouter();
+  const sessions = deps.sessions || createSessions(db, { now: deps.now });
+  const auth = deps.auth || createAuth({ config, db, sessions, fetchImpl: deps.fetchImpl, now: deps.now });
+  const defaultChannels = config.fixture ? loadFixtures(db, { now: deps.now }) : config.defaultChannels;
+  const youtube = deps.youtube || createYoutube({ key: config.youtubeKey, fetchImpl: deps.fetchImpl });
+  const collector = deps.collector || createCollector({ db, youtube, config, now: deps.now });
+  const collection = createCollection(collector,{now:deps.now});
+  const feed = deps.feed || createFeed({ db, defaultChannels, fixture: config.fixture, now: deps.now });
+  const userdata = createUserData({ db, youtube, feed, collector, config: { ...config, defaultChannels }, now: deps.now });
+  const picks = createPicks({ db, feed, now: deps.now });
+  registerPickRoutes(router, { picks });
+  const comments = createComments({ db, picks, now: deps.now });
+  registerCommentRoutes(router, { comments });
+  async function deleteAccount(userId) {
+    await (deps.deleteAccount || userdata.deleteAccount)(userId);
+    comments.forget(userId);
+  }
+  registerAuthRoutes(router, { db, sessions, auth, deleteAccount });
+  registerUserDataRoutes(router, { userdata });
+  registerFeedRoutes(router, { config, collector, collection, feed });
+  const admin = createAdmin({ db, collector:{refresh:collection.refresh}, config, now: deps.now });
+  registerAdminRoutes(router, { admin });
+  function resolveUser(req) {
+    const session = sessions.resolve(parseCookie(req.headers.cookie, 'gimyo_sid'));
+    if (!session) return null;
+    const row = db.prepare('SELECT id,email,google_sub FROM users WHERE id=?').get(session.userId);
+    return row ? { id: row.id, email: row.email, isAdmin: auth.isAdminEmail(row.email) && (!config.googleClientId || row.google_sub !== null) } : null;
+  }
+  const server = http.createServer((req, res) => router.handle(req, res, { webDir: config.webDir, resolveUser, guardAdmin: adminGuard }));
+  server.db = db;
+  server.router = router;
+  server.collector = collector;
+  server.collection = collection;
+  server.feed = feed;
+  if (!deps.db) server.once('close', () => db.close());
+  return server;
+}
+function startCollection(app,config) {
+  if(config.fixture || !config.youtubeKey)return null;
+  app.collection.start();
+  const timer=setInterval(()=>app.collection.start(),3600000);timer.unref();
+  app.once('close',()=>clearInterval(timer));return timer;
+}
+if (require.main === module) {
+  try {
+    const config = loadConfig();
+    const app = createApp(config);
+    startCollection(app,config);
+    app.once('error', () => {
+      app.db.close();
+      console.error('서버를 시작할 수 없습니다.');
+      process.exitCode = 1;
+    });
+    app.listen(config.port, '127.0.0.1', () => console.log(`http://127.0.0.1:${app.address().port} 에서 실행 중`));
+    const stop = () => app.close();
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+  } catch {
+    console.error('서버 설정을 확인해 주세요.');
+    process.exitCode = 1;
+  }
+}
+module.exports = { createApp, startCollection };
