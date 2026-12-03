@@ -11,7 +11,7 @@ async function setup(t){
  for(let i=0;i<245;i++){
   const id='video'+String(i).padStart(6,'0');ids.push(id);
   db.prepare('INSERT INTO videos(id,channel_id,channel_name,title,tags,duration_sec,published_at,fetched_at,made_for_kids,embeddable) VALUES(?,?,?,?,?,60,?,?,0,1)')
-   .run(id,'sample','sample',i%2?'귀신 이야기':'사건 이야기',JSON.stringify([i%3?'선택':'다른태그']),new Date(now()).toISOString(),new Date(now()).toISOString());
+   .run(id,'sample','기묘한 밤',i%2?'귀신 이야기':'사건 이야기',JSON.stringify([i%3?'다큐':'반전']),new Date(now()).toISOString(),new Date(now()).toISOString());
  }
  db.prepare('INSERT INTO hidden_videos(video_id,hidden_at) VALUES(?,?)').run(ids[0],new Date(now()).toISOString());
  db.prepare('INSERT INTO excluded_playlist_videos(playlist_id,video_id,fetched_at) VALUES(?,?,?)').run('excluded',ids[1],new Date(now()).toISOString());
@@ -24,7 +24,7 @@ async function setup(t){
 }
 test('E1 seeded chunks preserve full order without gaps for hard/tag filters and exhausted pages',async t=>{
  const {get,ids}=await setup(t);
- for(const hard of [0,1])for(const tag of ['', '선택']){
+ for(const hard of [0,1])for(const tag of ['', '다큐']){
   const query=`seed=pages&hard=${hard}&tag=${encodeURIComponent(tag)}`;
   const rank=id=>createHash('sha256').update('pages:'+id).digest('hex');
   const expected=ids.filter((id,i)=>i>2&&(hard||i%2===0)&&(!tag||i%3!==0)).sort((a,b)=>rank(a).localeCompare(rank(b))||a.localeCompare(b));

@@ -35,7 +35,7 @@ function registerFeedRoutes(router, { config, collector, collection, feed }) {
   router.add('GET', '/api/config', async ctx => ctx.json(200, {
     googleClientId: config.googleClientId, devLogin: config.devLogin,
     mode: config.fixture ? 'fixture' : 'live', youtubeConnected: Boolean(config.youtubeKey),
-    featuredTags: feed.featuredTags(config.featuredTags, {userId:ctx.user?.id ?? null,hard:hardMode(ctx)}),
+    featuredTags: feed.featuredTags(undefined, {userId:ctx.user?.id ?? null,hard:hardMode(ctx)}),
   }));
   router.add('GET', '/api/feed', async ctx => {
     const hard=hardMode(ctx);

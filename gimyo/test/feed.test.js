@@ -20,24 +20,8 @@ function seed(db, { id = 'live01', channel = 'default', kids = 0, age = 0, fixtu
     .run(id, channel, channel, '폐가 AI', 100, new Date(now).toISOString(), kids, 1, new Date(now - age).toISOString(), fixture, '["#폐가","AI"]');
 }
 
-test('H1 raw tags match exactly after hash whitespace and case normalization; titles remain substring matches',t=>{
-  const db=dbFor(t),feed=createFeed({db,defaultChannels:['default'],fixture:false,now:()=>now});
-  const cases=[
-    ['partial','이야기',['공포게임추천'],'공포게임',false],
-    ['hash','이야기',['#공포게임'],'공포게임',true],
-    ['space','이야기',['공포 게임'],'공포게임',true],
-    ['title','새로운 공포 게임 이야기',[],'공포게임',true],
-    ['case','이야기',[' # HoRRoR Game '],'horror game',true],
-    ['suffix','이야기',['horrorgames'],'horror game',false],
-    ['engtitle','New HORROR GAME story',[],'horror game',true],
-  ];
-  for(const [id,title,tags,query,expected] of cases){
-    db.exec('DELETE FROM videos');seed(db,{id});
-    db.prepare('UPDATE videos SET title=?,tags=? WHERE id=?').run(title,JSON.stringify(tags),id);
-    assert.deepEqual(feed.feedFor({tag:query,hard:true}).videos.map(v=>v.id),expected?[id]:[],id);
-    assert.deepEqual(feed.featuredTags([query],{hard:true}),expected?[query]:[],id);
-  }
-});
+test('P3 feed searches standard tags exactly rather than raw tags or title fragments',t=>{const db=dbFor(t);seed(db);const f=createFeed({db,defaultChannels:['default'],now:()=>now});assert.equal(f.feedFor({tag:'폐가'}).videos.length,0);assert.equal(f.feedFor({tag:'#흉 가 체 험'}).videos.length,1);assert.deepEqual(f.videoById('live01').video.tags,['AI','흉가체험']);});
+
 test('fixture source copies 13 videos, preserves real IDs and excludes two unsafe videos', t => {
   const db = dbFor(t); const defaults = loadFixtures(db, { now: () => now });
   assert.equal(db.prepare('SELECT count(*) AS n FROM videos WHERE fixture=1').get().n, 13);
@@ -51,8 +35,8 @@ test('fixture source copies 13 videos, preserves real IDs and excludes two unsaf
 test('tag search handles hash prefix and case, with bounded limits', t => {
   const db = dbFor(t); const defaults = loadFixtures(db, { now: () => now });
   const f = createFeed({ db, defaultChannels: defaults, fixture: true, now: () => now });
-  assert.deepEqual(f.feedFor({ tag: '폐가' }).videos, f.feedFor({ tag: '#폐가' }).videos);
-  assert.ok(f.feedFor({ tag: '폐가' }).videos.length > 0);
+  assert.deepEqual(f.feedFor({ tag: '흉가체험' }).videos, f.feedFor({ tag: '#흉가체험' }).videos);
+  assert.ok(f.feedFor({ tag: '흉가체험' }).videos.length > 0);
   assert.deepEqual(f.feedFor({ tag: 'ai' }).videos, f.feedFor({ tag: 'AI' }).videos);
   assert.equal(f.feedFor({ limit: '2' }).videos.length, 2);
   assert.ok(f.feedFor({ tag: 'no match' }).videos.length === 0);
@@ -112,7 +96,7 @@ async function appFor(t, { fixture = true, collector, db = dbFor(t), key, defaul
 }
 test('fixture HTTP config/feed/detail and invalid IDs follow the contract', async t => {
   const f = await appFor(t);
-  const tags=loadConfig({}).featuredTags.filter(tag=>f.app.feed.feedFor({tag}).videos.length);
+  const tags=f.app.feed.featuredTags();
   assert.deepEqual((await f.get('/api/config')).data, { googleClientId: null, devLogin: false, mode: 'fixture', youtubeConnected: false, featuredTags:tags });
   assert.equal((await f.get('/api/feed')).data.videos.length, 11);
   assert.equal((await f.get('/api/video/jNQXAC9IVRw')).data.video.id, 'jNQXAC9IVRw');
@@ -126,15 +110,15 @@ test('fixture HTTP config/feed/detail and invalid IDs follow the contract', asyn
 test('S-A config tags use all visible videos, normalize spaces/case and honor session channels and blocks',async t=>{
  const f=await appFor(t,{fixture:false});
  for(let i=0;i<105;i++)seed(f.db,{id:'filler'+i});
- seed(f.db,{id:'match01'});f.db.exec("UPDATE videos SET title='A n A l O g',tags='[\"공 포\"]' WHERE id='match01'");
+ seed(f.db,{id:'match01'});f.db.exec("UPDATE videos SET title='아날로그 호러',tags='[]' WHERE id='match01'");
  seed(f.db,{id:'kids01',kids:1});f.db.exec("UPDATE videos SET title='귀신' WHERE id='kids01'");
  seed(f.db,{id:'daily01'});f.db.exec("UPDATE videos SET title='브이로그',tags='[\"공포툰\"]' WHERE id='daily01'");
- seed(f.db,{id:'extra01',channel:'extra'});f.db.exec("UPDATE videos SET title='사건사고' WHERE id='extra01'");
+ seed(f.db,{id:'extra01',channel:'extra'});f.db.exec("UPDATE videos SET title='사건사고',tags='[]' WHERE id='extra01'");
  f.db.exec("INSERT INTO users(id,email) VALUES(1,'tag@test.test'); INSERT INTO user_channels(user_id,key,name,blocked) VALUES(1,'default','default',1),(1,'extra','extra',0)");
- assert.deepEqual((await f.get('/api/config')).data.featuredTags,['공포']);
+ assert.ok((await f.get('/api/config')).data.featuredTags.includes('아날로그호러'));
  assert.deepEqual((await f.get('/api/config',`gimyo_sid=${f.sessions.create(1)}`)).data.featuredTags,['사건사고']);
- assert.equal(f.app.feed.feedFor({tag:'an alog'}).videos.length,1);
- f.db.exec("UPDATE videos SET title='none',tags='[]' WHERE id='match01'");assert.deepEqual((await f.get('/api/config')).data.featuredTags,[]);
+ assert.equal(f.app.feed.feedFor({tag:'아날로그호러'}).videos.length,1);
+ f.db.exec("UPDATE videos SET title='none',tags='[]' WHERE id='match01'");assert.ok(!(await f.get('/api/config')).data.featuredTags.includes('아날로그호러'));
 });
 
 test('R1 HTTP shuffle preserves eligibility, stable seeds, tags and daily pair',async t=>{
@@ -149,8 +133,8 @@ test('R1 HTTP shuffle preserves eligibility, stable seeds, tags and daily pair',
       const order=ids(await f.get(`/api/feed?seed=s${i}`,who));orders.add(order.join(','));assert.deepEqual([...order].sort(),[...first].sort());
     }
     assert.ok(orders.size>1);
-    const tagged=ids(await f.get('/api/feed?seed=one&tag='+encodeURIComponent('폐가'),who));
-    assert.deepEqual(tagged,first.filter(id=>f.db.prepare('SELECT title,tags FROM videos WHERE id=?').get(id).title.includes('폐가')||f.db.prepare('SELECT tags FROM videos WHERE id=?').get(id).tags.includes('폐가')));
+    const tagged=ids(await f.get('/api/feed?seed=one&tag='+encodeURIComponent('흉가체험'),who));
+    assert.deepEqual(tagged,first.filter(id=>f.app.feed.videoById(id).video.tags.includes('흉가체험')));
     assert.ok(!first.some(id=>id.includes('kids')));
   }
   const orders=new Set();for(let i=0;i<100;i++) orders.add(ids(await f.get('/api/feed')).join(','));assert.ok(orders.size>10);

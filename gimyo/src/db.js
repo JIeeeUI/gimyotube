@@ -106,6 +106,10 @@ function openDb(file) {
     if (!db.prepare('PRAGMA table_info(gimyo_comments)').all().some(column => column.name === 'hidden_by')) {
       db.exec("ALTER TABLE gimyo_comments ADD COLUMN hidden_by TEXT CHECK(hidden_by IN ('auto','admin'))");
     }
+    const videoColumns=new Set(db.prepare('PRAGMA table_info(videos)').all().map(c=>c.name));
+    for(const [name,type] of Object.entries({standard_tags:'TEXT DEFAULT NULL',hard_only:'INTEGER NOT NULL DEFAULT 1',pipeline_hidden:'INTEGER NOT NULL DEFAULT 0',rules_version:"TEXT NOT NULL DEFAULT ''"})) {
+      if(!videoColumns.has(name))db.exec(`ALTER TABLE videos ADD COLUMN ${name} ${type}`);
+    }
     db.exec('COMMIT');
     return db;
   } catch (error) { db.close(); throw error; }

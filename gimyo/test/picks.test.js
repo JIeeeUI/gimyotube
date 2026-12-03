@@ -71,7 +71,7 @@ test('HTTP public today and authenticated concurrent picks follow contract', asy
   await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve));
   t.after(()=>new Promise(resolve=>app.close(resolve)));
   const root=`http://127.0.0.1:${app.address().port}`;
-  const today=await (await fetch(root+'/api/picks/today')).json(); assert.equal(today.myPick,null); assert.equal(today.pair.length,2);
+  const today=await (await fetch(root+'/api/picks/today?hard=1')).json(); assert.equal(today.myPick,null); assert.equal(today.pair.length,2);
   const request=cookie=>fetch(root+'/api/picks',{method:'POST',headers:{'X-Gimyo':'1','Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify({videoId:'video00'})});
   assert.equal((await request()).status,401);
   const cookie=`gimyo_sid=${sessions.create(1)}`;

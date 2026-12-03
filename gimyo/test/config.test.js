@@ -1,13 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { loadConfig } = require('../src/config');
-test('R2 featured tags normalize validate deduplicate cap and default',()=>{
-  for(const value of [undefined,'','   ','\u0001']) assert.deepEqual(loadConfig({FEATURED_TAGS:value}).featuredTags,'공포,괴담,무서운이야기,미스테리,귀신,실화,흉가,공포라디오,공포툰,아날로그호러,공포게임,사건사고'.split(','));
-  assert.deepEqual(loadConfig({FEATURED_TAGS:'#공포, 괴담 ,,미스테리,여분'}).featuredTags,['공포','괴담','미스테리','여분']);
-  assert.deepEqual(loadConfig({FEATURED_TAGS:Array.from({length:15},(_,i)=>'tag'+i).join(',')}).featuredTags,Array.from({length:12},(_,i)=>'tag'+i));
-  assert.deepEqual(loadConfig({FEATURED_TAGS:' #공포,공포, # 괴담,괴담'}).featuredTags,['공포','괴담']);
-  assert.deepEqual(loadConfig({FEATURED_TAGS:`${'x'.repeat(31)},bad\u007f,ok,${'가'.repeat(30)}`}).featuredTags,['ok','가'.repeat(30)]);
-});
+test('P3 FEATURED_TAGS is ignored; chips come only from rules',()=>{assert.deepEqual(loadConfig({FEATURED_TAGS:'custom'}),loadConfig({}));});
 
 test('admin emails normalize case, whitespace and empty entries', () => {
   assert.deepEqual(loadConfig({ ADMIN_EMAILS: ' A@x.com, ,b@x.com' }).adminEmails, ['a@x.com', 'b@x.com']);

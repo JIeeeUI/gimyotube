@@ -6,7 +6,6 @@
   var SVG_NS = 'http://www.w3.org/2000/svg';
 
   var API = window.GimyoApi;
-  var TAG_SELECTOR = window.GimyoTagSelector;
   var FEED_PAGER = window.GimyoFeedPager;
 
   var TIME_TOKEN_RE = /\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b/g;
@@ -14,16 +13,16 @@
   var YOUTUBE_ID_RE = /^[A-Za-z0-9_-]{11}$/;
   var THUMB_ID_RE = /^[A-Za-z0-9_-]{6,20}$/;
   var MAX_PICK_COMMENT_LENGTH = 200;
-  var MAX_FEATURED_TAGS = 12;
+  var MAX_FEATURED_TAGS = 14;
   var COMMENT_LIMIT_CARD = 110;
   var COMMENT_LIMIT_DETAIL = 220;
   var COMMENT_LIMIT_BUCKET = 120;
-  var DEFAULT_FEATURED_TAGS = ['공포', '괴담', '미스테리'];
+  var DEFAULT_FEATURED_TAGS = ['사건사고', '실화', '미스터리'];
   var DEFAULT_FEED_POLL_MS = 20000;
   var DEFAULT_COLLECTING_NOTICE = '영상을 처음 불러오는 중이에요. 몇 분 걸릴 수 있어요.';
   var HARD_MODE_STORAGE_KEY = 'gimyo_hard_mode_v1';
   var PICK_COLLAPSED_STORAGE_KEY = 'gimyo_pick_collapsed_v1';
-  var HARD_MODE_DESC_OFF = '사건·실화 위주로 보여요. 귀신·공포 영상은 숨겨요.';
+  var HARD_MODE_DESC_OFF = '사건·실화·미스터리 채널만 보여요. 귀신·공포 영상은 숨겨요.';
   var HARD_MODE_DESC_ON = '귀신·공포 영상까지 모두 보여요.';
   var SEED_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -294,22 +293,34 @@
     return list;
   }
 
-  function isHardTagTextForUi(tag) {
-    if (TAG_SELECTOR && typeof TAG_SELECTOR.isHardTagText === 'function') {
-      return TAG_SELECTOR.isHardTagText(tag);
+  function isTagInList(tag, list) {
+    var targetKey = normalizeTagKey(tag);
+    if (!targetKey || !Array.isArray(list)) {
+      return false;
+    }
+    for (var i = 0; i < list.length; i += 1) {
+      if (normalizeTagKey(list[i]) === targetKey) {
+        return true;
+      }
     }
     return false;
   }
 
-  function selectCardTagsForVideo(video, options) {
-    if (TAG_SELECTOR && typeof TAG_SELECTOR.selectCardTags === 'function') {
-      var opts = { hardMode: Boolean(uiState.hardMode) };
-      if (options && typeof options.preferTag === 'string' && options.preferTag) {
-        opts.preferTag = options.preferTag;
-      }
-      return TAG_SELECTOR.selectCardTags(video, opts);
+  function getVideoDisplayTags(video) {
+    if (!video || !Array.isArray(video.tags)) {
+      return [];
     }
-    return [];
+    return video.tags.slice(0, 3);
+  }
+
+  function toggleTagFilter(tag) {
+    var label = formatTagLabel(tag);
+    if (!label) {
+      return;
+    }
+    var isSame = Boolean(uiState.activeTag && normalizeTagKey(uiState.activeTag) === normalizeTagKey(label));
+    uiState.activeTag = isSame ? null : label;
+    loadFeed();
   }
 
   function buildYouTubeUrl(video, timeStr) {
@@ -477,6 +488,7 @@
     channelFeedback: document.getElementById('channel-feedback'),
     addMyChannelForm: document.getElementById('add-my-channel-form'),
     myChannelInput: document.getElementById('my-channel-input'),
+    myChannelHardModeNote: document.getElementById('my-channel-hard-mode-note'),
     myChannelsList: document.getElementById('my-channels-list'),
     addBlockedChannelForm: document.getElementById('add-blocked-channel-form'),
     blockedChannelInput: document.getElementById('blocked-channel-input'),
@@ -825,10 +837,16 @@
     );
   }
 
-  function loadConfigAndMe() {
+  function loadConfigAndMe(options) {
+    var opts = options || {};
+    var onConfigLoaded = typeof opts.onConfigLoaded === 'function' ? opts.onConfigLoaded : null;
+
     if (!API) {
       serverState.configError = 'API 클라이언트를 불러오지 못했어요.';
       updateServerModeIndicators();
+      if (onConfigLoaded) {
+        onConfigLoaded(serverState.tags);
+      }
       renderAll();
       return Promise.resolve();
     }
@@ -842,6 +860,11 @@
         serverState.config = cfg;
         serverState.configError = null;
         serverState.tags = normalizeFeaturedTags(cfg && cfg.featuredTags);
+        if (onConfigLoaded) {
+          onConfigLoaded(serverState.tags);
+        } else if (uiState.view === 'home') {
+          renderTags();
+        }
       },
       function (err) {
         if (cfgSeq !== configRequestSeq) {
@@ -852,6 +875,11 @@
           ? err.message
           : '서버 설정을 불러오지 못했어요.';
         serverState.tags = normalizeFeaturedTags(null);
+        if (onConfigLoaded) {
+          onConfigLoaded(serverState.tags);
+        } else if (uiState.view === 'home') {
+          renderTags();
+        }
       }
     );
 
@@ -2520,10 +2548,13 @@
   /* ==================== 렌더링: 홈 ==================== */
 
   function renderHardModeSwitch() {
+    var isOn = Boolean(uiState.hardMode);
+    if (els.myChannelHardModeNote) {
+      els.myChannelHardModeNote.classList.toggle('is-hidden', isOn);
+    }
     if (!els.hardModeSwitch) {
       return;
     }
-    var isOn = Boolean(uiState.hardMode);
     els.hardModeSwitch.setAttribute('aria-checked', isOn ? 'true' : 'false');
     if (els.hardModeStateText) {
       els.hardModeStateText.textContent = isOn ? '켜짐' : '꺼짐';
@@ -2551,9 +2582,7 @@
   function renderTags() {
     clearElement(els.tagList);
 
-    var visibleTags = uiState.hardMode
-      ? serverState.tags
-      : serverState.tags.filter(function (tag) { return !isHardTagTextForUi(tag); });
+    var visibleTags = Array.isArray(serverState.tags) ? serverState.tags : [];
 
     var hasTags = visibleTags.length > 0;
     els.tagList.classList.toggle('is-hidden', !hasTags);
@@ -2561,14 +2590,16 @@
       els.tagSection.classList.toggle('is-hidden', !hasTags && !uiState.activeTag);
     }
 
+    var activeTagKey = uiState.activeTag ? normalizeTagKey(uiState.activeTag) : '';
     visibleTags.forEach(function (tag) {
+      var isActive = Boolean(activeTagKey && normalizeTagKey(tag) === activeTagKey);
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'tag-btn' + (uiState.activeTag === tag ? ' is-active' : '');
+      btn.className = 'tag-btn' + (isActive ? ' is-active' : '');
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
       btn.textContent = tag;
       btn.addEventListener('click', function () {
-        uiState.activeTag = uiState.activeTag === tag ? null : tag;
-        loadFeed();
+        toggleTagFilter(tag);
       });
       els.tagList.appendChild(btn);
     });
@@ -2580,7 +2611,7 @@
     } else {
       els.activeTagLabel.textContent = '';
       els.activeTagBar.classList.add('is-hidden');
-      els.feedHeading.textContent = '내 채널 영상';
+      els.feedHeading.textContent = '기묘튜브 영상';
     }
   }
 
@@ -2992,11 +3023,18 @@
 
     var miniTags = document.createElement('div');
     miniTags.className = 'mini-tags';
-    selectCardTagsForVideo(video, { preferTag: uiState.activeTag }).forEach(function (t) {
-      var span = document.createElement('span');
-      span.className = 'mini-tag';
-      span.textContent = t;
-      miniTags.appendChild(span);
+    var activeCardTagKey = uiState.activeTag ? normalizeTagKey(uiState.activeTag) : '';
+    getVideoDisplayTags(video).forEach(function (t) {
+      var isActiveTag = Boolean(activeCardTagKey && normalizeTagKey(t) === activeCardTagKey);
+      var tagBtn = document.createElement('button');
+      tagBtn.type = 'button';
+      tagBtn.className = 'mini-tag mini-tag-btn' + (isActiveTag ? ' is-active' : '');
+      tagBtn.setAttribute('aria-pressed', isActiveTag ? 'true' : 'false');
+      tagBtn.textContent = t;
+      tagBtn.addEventListener('click', function () {
+        toggleTagFilter(t);
+      });
+      miniTags.appendChild(tagBtn);
     });
     footer.appendChild(miniTags);
 
@@ -3199,7 +3237,7 @@
       var empty = document.createElement('div');
       empty.className = 'empty-state';
       empty.textContent = uiState.activeTag
-        ? '내 채널 영상 중 해당 검색어(' + uiState.activeTag + ')와 일치하는 영상이 없습니다.'
+        ? '기묘튜브 영상 중 해당 검색어(' + uiState.activeTag + ')와 일치하는 영상이 없습니다.'
         : '표시할 영상이 없습니다. 내 페이지 > 내 채널 관리에서 내 채널을 확인해 주세요.';
       els.homeVideoList.appendChild(empty);
       renderFeedPaginationFooter();
@@ -3569,7 +3607,7 @@
     els.detailDuration.textContent = '길이 ' + video.duration;
 
     clearElement(els.detailTags);
-    selectCardTagsForVideo(video).forEach(function (t) {
+    getVideoDisplayTags(video).forEach(function (t) {
       var span = document.createElement('span');
       span.className = 'mini-tag';
       span.textContent = t;
@@ -3831,6 +3869,10 @@
       return;
     }
 
+    if (els.myChannelHardModeNote) {
+      els.myChannelHardModeNote.classList.toggle('is-hidden', Boolean(uiState.hardMode));
+    }
+
     if (serverState.myStateError) {
       setChannelFeedback(serverState.myStateError, true);
     }
@@ -4085,13 +4127,25 @@
     els.hardModeSwitch.addEventListener('click', function () {
       uiState.hardMode = !uiState.hardMode;
       writeHardModeStorage(uiState.hardMode);
-      if (!uiState.hardMode && uiState.activeTag && isHardTagTextForUi(uiState.activeTag)) {
-        uiState.activeTag = null;
-      }
       renderHardModeSwitch();
-      loadConfigAndMe();
-      loadFeed();
       loadPicksToday();
+
+      if (!uiState.hardMode && uiState.activeTag) {
+        loadConfigAndMe({
+          onConfigLoaded: function (nextTags) {
+            if (!uiState.hardMode && uiState.activeTag && !isTagInList(uiState.activeTag, nextTags)) {
+              uiState.activeTag = null;
+            }
+            if (uiState.view === 'home') {
+              renderTags();
+            }
+            loadFeed();
+          }
+        });
+      } else {
+        loadConfigAndMe();
+        loadFeed();
+      }
     });
   }
 

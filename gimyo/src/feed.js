@@ -1,11 +1,12 @@
 ﻿const samples = require('../fixtures/videos.json');
-const {classifyContent,visibleInOff,isHardTagText} = require('./content-filter');
+const {isVlog} = require('./content-filter');
+const {forRow,loadRules} = require('./tag-pipeline');
 const channelProfiles = require('../default-channels');
 const { createHash, randomInt } = require('node:crypto');
 const DAY = 864e5;
 const normalized = value => String(value).trim().toLowerCase();
 const searchText = value => normalized(value).replace(/\s/g, '');
-const matchesTag = (row, tag) => searchText(row.title).includes(tag) || array(row.tags).some(t => searchText(t).replace(/^#/, '') === tag);
+const matchesTag = (row, tag) => forRow(row).tags.some(t => searchText(t).replace(/^#/, '') === tag);
 function array(value) {
   try { const result = JSON.parse(value); return Array.isArray(result) ? result : []; }
   catch { return []; }
@@ -39,20 +40,13 @@ function loadFixtures(db, { now = Date.now } = {}) {
   } catch (error) { db.exec('ROLLBACK'); throw error; }
   return [...samples.defaultChannels];
 }
-function createFeed({ db, defaultChannels = ['돌비공포라디오','썸머썸머','기묘한 밤'], now = Date.now, fixture } = {}) {
-  const channelKey=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/\s/g,'');
-  const names=new Map(channelProfiles.map(c=>[channelKey(c.name),c.tone]));
-  const inputs=new Map(channelProfiles.map(c=>[c.input,c.tone]));
-  function channelTone(row) {
-    const name=names.get(channelKey(row.channel_name??row.channelName));
-    if(name)return name;
-    const id=row.channel_id??row.channelId;
-    if(inputs.has(id))return inputs.get(id);
-    const mappings=db.prepare('SELECT input FROM default_channels WHERE channel_id=?').all(id);
-    return mappings.map(m=>inputs.get(m.input)).find(Boolean);
-  }
-  const discoveryEligible=row=>!db.prepare('SELECT 1 FROM hidden_videos WHERE video_id=? AND hidden=1').get(row.id)&&classifyContent(row)!=='non_horror'&&!db.prepare('SELECT 1 FROM excluded_playlist_videos WHERE video_id=? AND fetched_at>=? LIMIT 1').get(row.id,new Date(Number(now())-30*DAY).toISOString());
-  const offVisible=row=>discoveryEligible(row)&&visibleInOff(row,channelTone(row));
+function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now = Date.now, fixture } = {}) {
+  const source=row=>row.channel_name!==undefined?row:db.prepare('SELECT * FROM videos WHERE id=?').get(row.id)||row;
+  const discoveryEligible=row=>{
+    const raw=source(row),result=forRow(raw);
+    return !result.excluded&&!result.hidden&&!isVlog(raw.title)&&!db.prepare('SELECT 1 FROM hidden_videos WHERE video_id=? AND hidden=1').get(row.id)&&!db.prepare('SELECT 1 FROM excluded_playlist_videos WHERE video_id=? AND fetched_at>=? LIMIT 1').get(row.id,new Date(Number(now())-30*DAY).toISOString());
+  };
+  const offVisible=row=>discoveryEligible(row)&&!forRow(source(row)).hardOnly;
   const eligible = row => row.made_for_kids === 0 && row.embeddable === 1
     && (fixture === undefined || row.fixture === Number(fixture))
     && (row.fixture === 1 || Date.parse(row.fetched_at) >= Number(now()) - 30 * DAY);
@@ -68,7 +62,7 @@ function createFeed({ db, defaultChannels = ['돌비공포라디오','썸머썸�
     const selected = candidates.filter(c => c.timeLinks.length < 5).slice(0,2);
     if (selected.length < 2) selected.push(...candidates.filter(c => c.timeLinks.length >= 5).slice(0,1));
     return { id: row.id, title: row.title, channelId: row.channel_id, channelName: row.channel_name, durationSec: row.duration_sec,
-      publishedAt: row.published_at, tags: array(row.tags).filter(t => typeof t === 'string'), comments: selected,
+      publishedAt: row.published_at, tags: forRow(row).tags, comments: selected,
       noTimestampNote: !selected.some(c => c.timeLinks.length > 0) };
   }
   function visibleRows(userId = null, hard) {
@@ -87,9 +81,9 @@ function createFeed({ db, defaultChannels = ['돌비공포라디오','썸머썸�
       return true;
     });
   }
-  function featuredTags(tags, {userId = null,hard} = {}) {
+  function featuredTags(_unused, {userId = null,hard} = {}) {
     const rows = visibleRows(userId,hard);
-    return tags.filter(tag => (hard !== false || !isHardTagText(tag)) && rows.some(row => matchesTag(row,searchText(tag).replace(/^#/,''))));
+    return loadRules().hard_mode_config[hard === false ? 'off' : 'on'].ui_filter_chips.filter(tag => rows.some(row => matchesTag(row,searchText(tag))));
   }
   function feedFor({ userId = null, tag = '', limit = 60, shuffle = false, seed, hard, offset = 0 } = {}) {
     const needle = searchText(tag).replace(/^#/, '');
