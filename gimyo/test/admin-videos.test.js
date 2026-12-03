@@ -12,7 +12,7 @@ function setup(t){
  const db=openDb(':memory:');t.after(()=>db.close());const now=()=>Date.parse('2026-12-03T00:00:00Z');
  const config=loadConfig({DB_PATH:':memory:',ADMIN_EMAILS:'admin@test.test,admin2@test.test',GOOGLE_CLIENT_ID:'test',DEFAULT_CHANNELS:'sample',YOUTUBE_API_KEY:'invalid-test-key'});
  db.exec("INSERT INTO users(id,email,google_sub) VALUES(1,'admin@test.test','verified'),(2,'user@test.test','other'),(3,'admin2@test.test',NULL)");
- for(let i=0;i<4;i++)db.prepare("INSERT INTO videos(id,channel_id,channel_name,title,published_at,fetched_at,duration_sec,made_for_kids,embeddable) VALUES(?,?,?,?,?,?,60,0,1)").run(`sample0000${i}`,"sample","sample","story",new Date(now()).toISOString(),new Date(now()).toISOString());
+ for(let i=0;i<4;i++)db.prepare("INSERT INTO videos(id,channel_id,channel_name,title,published_at,fetched_at,duration_sec,made_for_kids,embeddable) VALUES(?,?,?,?,?,?,60,0,1)").run(`sample0000${i}`,"sample","기묘한 밤","story",new Date(now()).toISOString(),new Date(now()).toISOString());
  const feed=createFeed({db,defaultChannels:['sample'],now,fixture:false});
  return {db,now,config,feed,picks:createPicks({db,feed,now}),admin:createAdmin({db,config,now})};
 }
@@ -21,7 +21,7 @@ test('video hide and restore are idempotent, audited and preserve detail and boo
  f.admin.hideVideo(1,id);f.admin.hideVideo(1,id);
  for(const hard of [false,true])assert.equal(f.feed.feedFor({hard}).videos.some(v=>v.id===id),false);
  assert.ok(f.feed.videoById(id));assert.equal(f.db.prepare('SELECT count(*) n FROM bookmarks').get().n,1);
- assert.deepEqual(f.admin.hiddenVideos().map(r=>({...r})),[{id,title:"story",channelName:"sample",hiddenAt:new Date(f.now()).toISOString()}]);
+ assert.deepEqual(f.admin.hiddenVideos().map(r=>({...r})),[{id,title:"story",channelName:"기묘한 밤",hiddenAt:new Date(f.now()).toISOString()}]);
  f.admin.restoreVideo(1,id);f.admin.restoreVideo(1,id);
  for(const hard of [false,true])assert.equal(f.feed.feedFor({hard}).videos.length,4);
  assert.equal(f.admin.hiddenVideos().length,0);assert.equal(f.admin.audit().filter(a=>a.action==='video_hide').length,2);

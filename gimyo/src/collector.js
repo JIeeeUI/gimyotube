@@ -1,5 +1,6 @@
 const { AppError } = require('./youtube');
 const { createHash } = require('node:crypto');
+const {runPipeline,loadRules}=require('./tag-pipeline');
 const exclusionProfiles = require('../default-channels').filter(c=>c.excludedPlaylistId);
 const DAY = 864e5;
 const flag = value => value === true ? 1 : value === false ? 0 : null;
@@ -12,7 +13,17 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
   const state = key => db.prepare('SELECT value FROM app_state WHERE key=?').get(key)?.value;
   function needsRefresh() {
     const at = state('full_collection_at');
-    return state('default_channels_signature') !== signature(defaultChannels) ||
+    const previous=state('default_channels_signature'),current=signature(defaultChannels);
+    let known;try{known=JSON.parse(state('collection_inputs'));}catch{}
+    const playlistState=JSON.stringify(exclusionProfiles.map(c=>[c.input,c.excludedPlaylistId]).sort());
+    const compatible=previous===current || previous===signature([...defaultChannels,...require('../default-channels').retiredInputs]) ||
+      (Array.isArray(known)&&defaultChannels.every(input=>known.includes(input))&&state('collection_playlists')===playlistState);
+    if(compatible){
+      const save=db.prepare('INSERT INTO app_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
+      if(previous!==current)save.run('default_channels_signature',current);
+      if(!known||previous!==current) { save.run('collection_inputs',JSON.stringify(defaultChannels));save.run('collection_playlists',playlistState); }
+    }
+    return !compatible ||
       !at || !Number.isFinite(Date.parse(at)) || Number(now()) - Date.parse(at) >= DAY;
   }
   let pending = null;
@@ -39,7 +50,9 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
       const mappings = new Map();
       for (const input of new Set(inputs)) {
         try {
+        if(require('../default-channels').retiredInputs.includes(input)||runPipeline({channelName:input,title:'',tags:[]}).excluded)continue;
         const channel = await youtube.resolveChannel(input);
+        if(runPipeline({channelName:channel.title,title:'',tags:[]}).excluded)continue;
         if (defaultChannels.includes(input)) mappings.set(input, channel.channelId);
         if (channels.has(channel.channelId)) continue;
         const uploads = await youtube.listUploadIds(channel.uploadsPlaylistId, 30);
@@ -64,7 +77,7 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
           if (!db.prepare('SELECT 1 FROM excluded_playlist_videos WHERE playlist_id=? LIMIT 1').get(profile.excludedPlaylistId)) incomplete=true;
         }
       }
-      const videos = await youtube.getVideos([...ids]);
+      const videos = (await youtube.getVideos([...ids])).filter(v=>!runPipeline(v).excluded);
       for (const video of videos) {
         try {
           const staged = [];
@@ -89,6 +102,9 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
         for (const id of ids) if (!returned.has(id)) db.prepare('DELETE FROM videos WHERE id=? AND fixture=0').run(id);
         for (const v of videos) {
           saveVideo.run(v.id,v.channelId,v.channelName,v.title,v.durationSec,v.publishedAt,JSON.stringify(v.tags),flag(v.madeForKids),flag(v.embeddable),fetchedAt);
+          const result=runPipeline(v);
+          db.prepare('UPDATE videos SET standard_tags=?,hard_only=?,pipeline_hidden=?,rules_version=? WHERE id=?')
+            .run(JSON.stringify(result.tags),Number(result.hardOnly),Number(result.hidden),loadRules().meta.version,v.id);
           db.prepare('DELETE FROM yt_comments WHERE video_id=?').run(v.id);
         }
         const saveComment = db.prepare('INSERT INTO yt_comments(id,video_id,text,like_count,time_links,fetched_at) VALUES(?,?,?,?,?,?)');
@@ -104,6 +120,8 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
           const saveState = db.prepare('INSERT INTO app_state(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
           saveState.run('default_channels_signature',collectedSignature);
           saveState.run('full_collection_at',fetchedAt);
+          saveState.run('collection_inputs',JSON.stringify(defaultChannels));
+          saveState.run('collection_playlists',JSON.stringify(exclusionProfiles.map(c=>[c.input,c.excludedPlaylistId]).sort()));
         }
         db.exec('COMMIT');
       } catch { db.exec('ROLLBACK'); throw new AppError('internal'); }

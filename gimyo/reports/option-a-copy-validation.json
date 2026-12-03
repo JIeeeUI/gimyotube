@@ -1,0 +1,586 @@
+{
+  "copy": "C:\\Users\\User\\AppData\\Local\\Temp\\gimyo-option-a-A9iT1O\\boot.db",
+  "snapshot": 1796176053119,
+  "total": 563,
+  "excluded": {
+    "stored": 30,
+    "visible": 0
+  },
+  "off": {
+    "total": 50,
+    "channels": {
+      "썸머썸머": 24,
+      "기묘한 밤": 26
+    },
+    "nonAllowed": 0,
+    "blocked": 0
+  },
+  "on": {
+    "total": 455
+  },
+  "hidden": [
+    {
+      "channel": "썸머썸머",
+      "title": "어플만남 도파민사연 국제연애편🔥알고보니 범죄자 썸남, 트러플맛 잘생남🍄"
+    },
+    {
+      "channel": "썸머썸머",
+      "title": "어플만남 도파민사연 국제연애편🔥 밥 잘사주는 캐나다 의대생, 플로리다 헬스트레이너"
+    },
+    {
+      "channel": "썸머썸머",
+      "title": "[넷플릭스 코리아 10주년 기념] 넷플 강력추천작+내 시청기록으로 챗GPT한테 평가당하기"
+    },
+    {
+      "channel": "썸머썸머",
+      "title": "망한 어플만남썰 경연대회, 여친 잃은 슬픔에 나한테 온 스페인남자+내 이상형은 침팬지상🦍"
+    },
+    {
+      "channel": "윤시원",
+      "title": "2027年度大学修学能力試験の受験生の皆さん、頑張ってください！！ #ユンシウォン #スヌン #スヌン応援 #受験生 #頑張れ"
+    },
+    {
+      "channel": "윤시원",
+      "title": "대한민국은 내가 지킨다 #윤시원 #콜오브듀티 #종합게임 #공포 #한국전쟁 #수색"
+    },
+    {
+      "channel": "P.H여우",
+      "title": "근데 치즈냥이는 왜 다 땅콩인가요? #shorts #폐교 #고양이 #고스트헌터 #코냥하츠"
+    },
+    {
+      "channel": "P.H여우",
+      "title": "츄르 직진냥 #shorts #고양이 #폐교 #고스트헌터"
+    },
+    {
+      "channel": "P.H여우",
+      "title": "스케줄간 김흰둥을 찾습니다 #shorts #고양이 #폐교 #고스트헌터"
+    },
+    {
+      "channel": "P.H여우",
+      "title": "궁디팡팡의 꿈은 이루어진다..☆ #shorts #고양이 #고스트헌터 #폐교"
+    },
+    {
+      "channel": "P.H여우",
+      "title": "할머니 집에 가면 살이 찌는 이유...ㅋ 다있소 광고 아니라 내돈내산!! #shorts #고양이 #고스트헌터 #폐교"
+    },
+    {
+      "channel": "P.H여우",
+      "title": "폐교 고양이와의 첫만남! #shorts #고양이 #고스트헌터 #폐교"
+    },
+    {
+      "channel": "철멍뭉",
+      "title": "2027 수능"
+    },
+    {
+      "channel": "여우괴담",
+      "title": "오늘의 한마디 모음집 12"
+    },
+    {
+      "channel": "김블루",
+      "title": "수능 영어보다 빡센 토익 영어 화법"
+    },
+    {
+      "channel": "잠뜰 TV",
+      "title": "시험을 잘봐야 마피아 시켜준다고? *수능 마피아*"
+    },
+    {
+      "channel": "종이필름",
+      "title": "2005년 수능 전날 밤"
+    }
+  ],
+  "targetTags": [
+    {
+      "channel": "알론 공포라디오",
+      "source": 0,
+      "cards": 0,
+      "counts": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      }
+    },
+    {
+      "channel": "으스스괴담극장",
+      "source": 30,
+      "cards": 30,
+      "counts": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3": 30
+      }
+    },
+    {
+      "channel": "백룸 한글자막",
+      "source": 30,
+      "cards": 30,
+      "counts": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3": 30
+      }
+    },
+    {
+      "channel": "Cryptid Lab",
+      "source": 18,
+      "cards": 18,
+      "counts": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3": 18
+      }
+    },
+    {
+      "channel": "선오고등학교",
+      "source": 5,
+      "cards": 5,
+      "counts": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3": 5
+      }
+    },
+    {
+      "channel": "스케줄",
+      "source": 0,
+      "cards": 0,
+      "counts": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "3": 0
+      }
+    }
+  ],
+  "chips": {
+    "off": {
+      "count": 6,
+      "counts": {
+        "사건사고": 29,
+        "실화": 3,
+        "미스터리": 26,
+        "범죄": 4,
+        "해외사건": 22,
+        "역사미스터리": 23
+      },
+      "missing": [
+        "다큐"
+      ]
+    },
+    "on": {
+      "count": 14,
+      "counts": {
+        "사건사고": 40,
+        "실화": 53,
+        "미스터리": 65,
+        "다큐": 1,
+        "괴담": 131,
+        "귀신": 60,
+        "흉가체험": 54,
+        "공포라디오": 92,
+        "레딧괴담": 7,
+        "공포툰": 56,
+        "아날로그호러": 84,
+        "백룸": 34,
+        "공포게임": 27,
+        "단편영화": 40
+      },
+      "missing": []
+    }
+  },
+  "spamExamples": [
+    {
+      "channel": "기묘한 밤",
+      "title": "지상 최대의 서커스 쇼가 몇 초 만에 불타는 생지옥으로 변해버렸던 실제 사건 [사건사고]",
+      "raw": [
+        "기묘한밤",
+        "미스테리",
+        "미스터리",
+        "공포",
+        "괴담",
+        "기묘한",
+        "불가사의",
+        "초고대문명",
+        "고대문명",
+        "역사미스터리",
+        "기밤",
+        "UFO",
+        "외계인"
+      ],
+      "tags": [
+        "사건사고",
+        "미스터리",
+        "역사미스터리"
+      ]
+    },
+    {
+      "channel": "기묘한 밤",
+      "title": "현재까지도 밝혀지지 않은 달에 대한 기묘한 미스터리들 [합본]",
+      "raw": [
+        "기묘한밤",
+        "미스테리",
+        "미스터리",
+        "공포",
+        "괴담",
+        "기묘한",
+        "불가사의",
+        "초고대문명",
+        "고대문명",
+        "역사미스터리",
+        "기밤",
+        "UFO",
+        "외계인"
+      ],
+      "tags": [
+        "기괴",
+        "미스터리",
+        "역사미스터리"
+      ]
+    },
+    {
+      "channel": "기묘한 밤",
+      "title": "현재까지도 미스터리가 풀리지 않은 역사상 가장 기묘한 인물 '카스파 하우저' [미스터리]",
+      "raw": [
+        "기묘한밤",
+        "미스테리",
+        "미스터리",
+        "공포",
+        "괴담",
+        "기묘한",
+        "불가사의",
+        "초고대문명",
+        "고대문명",
+        "역사미스터리",
+        "기밤",
+        "UFO",
+        "외계인"
+      ],
+      "tags": [
+        "기괴",
+        "미스터리",
+        "역사미스터리"
+      ]
+    },
+    {
+      "channel": "기묘한 밤",
+      "title": "세상에 실제로 존재하는 기이하고 공포스러운 증후군들 [합본]",
+      "raw": [
+        "기묘한밤",
+        "미스테리",
+        "미스터리",
+        "공포",
+        "괴담",
+        "기묘한",
+        "불가사의",
+        "초고대문명",
+        "고대문명",
+        "역사미스터리",
+        "기밤",
+        "UFO",
+        "외계인"
+      ],
+      "tags": [
+        "공포",
+        "미스터리",
+        "역사미스터리"
+      ]
+    },
+    {
+      "channel": "기묘한 밤",
+      "title": "1000명이 도전하였지만 단 한 명도 완주하지 못한 세계에서 가장 기괴한 호러하우스 [사건사고]",
+      "raw": [
+        "기묘한밤",
+        "미스테리",
+        "미스터리",
+        "공포",
+        "괴담",
+        "기묘한",
+        "불가사의",
+        "초고대문명",
+        "고대문명",
+        "역사미스터리",
+        "기밤",
+        "UFO",
+        "외계인",
+        "맥케이미 저택",
+        "귀신의 집",
+        "공포 체험",
+        "미스터리 사건"
+      ],
+      "tags": [
+        "기괴",
+        "사건사고",
+        "미스터리"
+      ]
+    },
+    {
+      "channel": "기묘한 밤",
+      "title": "인류 최대의 난제로 남아있는 사후세계에 대한 미스터리들 [합본]",
+      "raw": [
+        "기묘한밤",
+        "미스테리",
+        "미스터리",
+        "공포",
+        "괴담",
+        "기묘한",
+        "불가사의",
+        "초고대문명",
+        "고대문명",
+        "역사미스터리",
+        "기밤",
+        "UFO",
+        "외계인"
+      ],
+      "tags": [
+        "미스터리",
+        "역사미스터리",
+        "기괴"
+      ]
+    },
+    {
+      "channel": "기묘한 밤",
+      "title": "조선시대 숙종이 직접 심문을 지시하였던 기괴한 '악귀 빙의 사건' [괴담]",
+      "raw": [
+        "기묘한밤",
+        "미스테리",
+        "미스터리",
+        "공포",
+        "괴담",
+        "기묘한",
+        "불가사의",
+        "초고대문명",
+        "고대문명",
+        "역사미스터리",
+        "기밤",
+        "UFO",
+        "외계인"
+      ],
+      "tags": [
+        "귀신",
+        "빙의",
+        "미스터리"
+      ]
+    },
+    {
+      "channel": "기묘한 밤",
+      "title": "수천 년 넘게 풀리지 않고 있는 삼국시대의 기이한 미스터리 모음 [합본]",
+      "raw": [
+        "기묘한밤",
+        "미스테리",
+        "미스터리",
+        "공포",
+        "괴담",
+        "기묘한",
+        "불가사의",
+        "초고대문명",
+        "고대문명",
+        "역사미스터리",
+        "기밤",
+        "UFO",
+        "외계인"
+      ],
+      "tags": [
+        "미스터리",
+        "역사미스터리",
+        "기괴"
+      ]
+    }
+  ],
+  "spamCounts": {
+    "멈추지 않는 잔혹 열차": {
+      "raw": 0,
+      "retained": 0,
+      "examples": []
+    },
+    "여우개담": {
+      "raw": 30,
+      "retained": 0,
+      "examples": [
+        {
+          "title": "1,700명이 상처 하나 없이 동시에 사망한 이유 (전염병, 독가스 아님)",
+          "tags": [
+            "괴담",
+            "실화",
+            "미스터리"
+          ]
+        },
+        {
+          "title": "이런 사람 보면 조심해야 하는 이유",
+          "tags": [
+            "심해공포",
+            "괴담",
+            "실화"
+          ]
+        }
+      ]
+    },
+    "UFO": {
+      "raw": 30,
+      "retained": 0,
+      "examples": [
+        {
+          "title": "지상 최대의 서커스 쇼가 몇 초 만에 불타는 생지옥으로 변해버렸던 실제 사건 [사건사고]",
+          "tags": [
+            "사건사고",
+            "미스터리",
+            "역사미스터리"
+          ]
+        },
+        {
+          "title": "현재까지도 밝혀지지 않은 달에 대한 기묘한 미스터리들 [합본]",
+          "tags": [
+            "기괴",
+            "미스터리",
+            "역사미스터리"
+          ]
+        }
+      ]
+    }
+  },
+  "hiddenByChannel": {
+    "썸머썸머": 4,
+    "윤시원": 2,
+    "P.H여우": 6,
+    "철멍뭉": 1,
+    "여우괴담": 1,
+    "김블루": 1,
+    "잠뜰 TV": 1,
+    "종이필름": 1
+  },
+  "limitations": [
+    "Source snapshot contains 563 rows, not handover 691; Sumalco, Alon and SCHZUL source videos absent.",
+    "Excluded-channel original rows retained; discovery visible count is zero.",
+    "OFF documentary chip absent because no OFF-visible match. No live API calls."
+  ],
+  "retag": {
+    "dryRun": {
+      "total": 563,
+      "updated": 0,
+      "excluded": 30,
+      "hidden": 17,
+      "hardOnly": 508,
+      "emptyTags": 56
+    },
+    "apply": {
+      "updated": 563,
+      "backup": "C:\\Users\\User\\AppData\\Local\\Temp\\gimyo-option-a-A9iT1O\\boot.db.bak-2026-12-03T09-19-59-060Z"
+    }
+  },
+  "changedFiles": [
+    "gimyo/config/tag-rules.json",
+    "gimyo/src/tag-pipeline.js",
+    "gimyo/default-channels.js",
+    "gimyo/src/db.js",
+    "gimyo/src/collector.js",
+    "gimyo/src/feed.js",
+    "gimyo/src/content-filter.js",
+    "gimyo/src/config.js",
+    "gimyo/src/routes.js",
+    "gimyo/scripts/retag.js",
+    "gimyo/test/admin-videos.test.js",
+    "gimyo/test/background.test.js",
+    "gimyo/test/channel-additions.test.js",
+    "gimyo/test/channel-tone.test.js",
+    "gimyo/test/config.test.js",
+    "gimyo/test/content-filter.test.js",
+    "gimyo/test/e2e.test.js",
+    "gimyo/test/featured-hard-tags.test.js",
+    "gimyo/test/feed-offset.test.js",
+    "gimyo/test/feed.test.js",
+    "gimyo/test/hard-mode.test.js",
+    "gimyo/test/picks.test.js",
+    "gimyo/test/refresh-signature.test.js",
+    "gimyo/test/userdata.test.js",
+    "gimyo/test/vlog-exclusion.test.js",
+    "gimyo/test/tag-pipeline.test.js",
+    "gimyo/test/tag-migration.test.js",
+    "gimyo/test/tag-feed.test.js",
+    "gimyo/reports/option-a-copy-validation.json"
+  ],
+  "tests": {
+    "related": {
+      "pass": 139,
+      "fail": 0
+    },
+    "finalNpmOnce": {
+      "pass": 258,
+      "fail": 0
+    },
+    "taskNames": {
+      "P3": [
+        {
+          "file": "gimyo/test/channel-tone.test.js",
+          "name": "P3 channel tone is replaced by normalized four-channel whitelist"
+        },
+        {
+          "file": "gimyo/test/channel-tone.test.js",
+          "name": "P3 Unicode and spaces normalize names but unrelated channel IDs cannot grant OFF access"
+        },
+        {
+          "file": "gimyo/test/config.test.js",
+          "name": "P3 FEATURED_TAGS is ignored; chips come only from rules"
+        },
+        {
+          "file": "gimyo/test/content-filter.test.js",
+          "name": "P3 unconditional vlog exclusion survives replacement of old content classifier"
+        },
+        {
+          "file": "gimyo/test/content-filter.test.js",
+          "name": "P3 off-topic rules ignore common tags, allow configured horror override, and preserve unknown"
+        },
+        {
+          "file": "gimyo/test/featured-hard-tags.test.js",
+          "name": "P3 mode chips retain JSON order, ignore FEATURED_TAGS, and never lead to empty results"
+        },
+        {
+          "file": "gimyo/test/feed.test.js",
+          "name": "P3 feed searches standard tags exactly rather than raw tags or title fragments"
+        },
+        {
+          "file": "gimyo/test/hard-mode.test.js",
+          "name": "P3 hard mode uses pipeline output and four allowed channels"
+        },
+        {
+          "file": "gimyo/test/tag-feed.test.js",
+          "name": "P3 legacy fallback is read-only and shared by feed detail picks chips and exact standard tag search"
+        }
+      ],
+      "P1": [
+        {
+          "file": "gimyo/test/tag-pipeline.test.js",
+          "name": "P1 rules validate once, normalize channel Unicode, and unknown empty videos stay safe"
+        },
+        {
+          "file": "gimyo/test/tag-pipeline.test.js",
+          "name": "P1 excludes channel and off-topic but preserves horror override"
+        },
+        {
+          "file": "gimyo/test/tag-pipeline.test.js",
+          "name": "P1 cleans boilerplate, uses priority and guarantees first default within three whitelist tags"
+        },
+        {
+          "file": "gimyo/test/tag-pipeline.test.js",
+          "name": "P1 OFF is four-channel whitelist minus final blocked tags"
+        }
+      ],
+      "P2": [
+        {
+          "file": "gimyo/test/tag-migration.test.js",
+          "name": "P2 legacy columns migrate safely; retag dry run never writes and apply backs up before migration"
+        },
+        {
+          "file": "gimyo/test/tag-migration.test.js",
+          "name": "P2 legacy plus removed channel signature promotes without fetching; additions and 24h still refresh"
+        },
+        {
+          "file": "gimyo/test/tag-migration.test.js",
+          "name": "P2 collection saves pipeline fields and skips excluded channel before uploads"
+        }
+      ]
+    }
+  }
+}

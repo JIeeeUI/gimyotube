@@ -153,9 +153,9 @@ test('e2e: Google login, live collection, personal data, picks, auto-hide, admin
   await expect('/api/config', { headers: { Host: 'evil.com' } }, 403, 'bad_host');
   const writer = await login('writer');
   assert.equal(writer.isAdmin, false);
-  await expect('/api/feed', as(writer), 200);
+  await expect('/api/feed?hard=1', as(writer), 200);
   await app.collection.idle();
-  const feed = await expect('/api/feed', as(writer), 200);
+  const feed = await expect('/api/feed?hard=1', as(writer), 200);
   assert.deepEqual(feed.data.videos.map(v => v.id).sort(), SAFE_IDS);
   assertPublicComments(feed.data);
   assert.ok(upstreamCalls.includes('jwks') && upstreamCalls.includes('videos') && upstreamCalls.includes('commentThreads'));
@@ -167,7 +167,7 @@ test('e2e: Google login, live collection, personal data, picks, auto-hide, admin
   await expect('/api/me/channels', as(writer, 'POST', { input: '@e2e' }), 200);
   const state = (await expect('/api/me/state', as(writer), 200)).data;
   assert.equal(state.bookmarks[0].videoId, SAFE_IDS[0]);
-  const today = (await expect('/api/picks/today', as(writer), 200)).data;
+  const today = (await expect('/api/picks/today?hard=1', as(writer), 200)).data;
   assert.deepEqual(today.pair.map(v => v.id).sort(), SAFE_IDS);
   assert.deepEqual(JSON.parse(db.prepare('SELECT video_ids FROM daily_pair_sets WHERE date=?').get(today.date).video_ids).sort(), SAFE_IDS);
   const selected = today.pair[0].id;
@@ -185,7 +185,7 @@ test('e2e: Google login, live collection, personal data, picks, auto-hide, admin
   await expect(`/api/comments/${other.data.comment.id}/recommend`, as(writer, 'POST'), 200);
   await expect(`/api/comments/${other.data.comment.id}/report`, as(writer, 'POST', { reason: 'E2E own report' }), 204);
 
-  const sameDay = (await expect('/api/picks/today', as(writer), 200)).data;
+  const sameDay = (await expect('/api/picks/today?hard=1', as(writer), 200)).data;
   assert.ok(sameDay.featured[selected].some(c => c.id === commentId));
   const reportResults = await Promise.all(reporters.map(user => expect(`/api/comments/${commentId}/report`, as(user, 'POST', { reason: 'E2E review' }), 204)));
   assert.ok(reportResults.every(r => r.text === ''));
@@ -194,7 +194,7 @@ test('e2e: Google login, live collection, personal data, picks, auto-hide, admin
   assert.equal(hidden.hidden_by, 'auto');
   assert.equal(db.prepare("SELECT count(*) AS n FROM reports WHERE comment_id=? AND status='open'").get(commentId).n, 5);
   assert.equal(db.prepare("SELECT count(*) AS n FROM audit_log WHERE action='auto_hide' AND target_id=?").get(String(commentId)).n, 1);
-  const hiddenPublic = (await expect('/api/picks/today', {}, 200)).data;
+  const hiddenPublic = (await expect('/api/picks/today?hard=1', {}, 200)).data;
   assert.equal(hiddenPublic.myPick, null);
   assert.ok(!hiddenPublic.featured[selected].some(c => c.id === commentId));
   assert.ok(Object.values(hiddenPublic.featured).flat().every(c => c.iRecommended === false));
@@ -235,7 +235,7 @@ test('e2e: Google login, live collection, personal data, picks, auto-hide, admin
   await expect(`/api/admin/comments/${commentId}/restore`, as(owner, 'POST'), 204);
   assert.equal(db.prepare('SELECT hidden_by FROM gimyo_comments WHERE id=?').get(commentId).hidden_by, null);
   assert.equal(db.prepare("SELECT count(*) AS n FROM reports WHERE comment_id=? AND status='dismissed'").get(commentId).n, 5);
-  assert.ok((await expect('/api/picks/today', as(writer), 200)).data.featured[selected].some(c => c.id === commentId));
+  assert.ok((await expect('/api/picks/today?hard=1', as(writer), 200)).data.featured[selected].some(c => c.id === commentId));
   assert.ok(!(await expect('/api/admin/comments?hidden=1', as(owner), 200)).data.comments.some(c => c.id === commentId));
   const audit = (await expect('/api/admin/audit', as(owner), 200)).data;
   assert.ok(audit.some(row => row.action === 'restore' && row.actorEmail === 'owner@e2e.test'));
@@ -296,7 +296,7 @@ test('e2e regression: collected default @handle must remain visible in the feed'
   });
   app.listen(0, '127.0.0.1'); await once(app, 'listening');
   await app.collection.start();
-  const response = await fetch(`http://127.0.0.1:${app.address().port}/api/feed`);
+  const response = await fetch(`http://127.0.0.1:${app.address().port}/api/feed?hard=1`);
   const text = await response.text();
   assert.ok(!JSON.stringify([Object.fromEntries(response.headers), text]).includes(API_KEY));
   assert.equal(response.status, 200);

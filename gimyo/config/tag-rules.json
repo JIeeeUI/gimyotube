@@ -1,0 +1,752 @@
+{
+  "meta": {
+    "project": "기묘튜브 (GimyoTube)",
+    "version": "1.1.0",
+    "description": "공포·미스터리 유튜브 영상 수집 필터링, 표준 태그 정규화, 하드모드 ON/OFF 분류 규칙 사전 (옵션 A: 4개 실화·사건 채널 화이트리스트 적용)",
+    "max_tags_per_card": 3
+  },
+  "excluded_channels": [
+    {
+      "channel": "딱봐도",
+      "reason": "격투기·유머·연애 밈 위주 비공포 쇼츠 채널"
+    }
+  ],
+  "off_topic_filter": {
+    "description": "공포 채널 내 일상·일반게임·수능응원·공지 영상 자동 제외/검토 규칙",
+    "exclude_patterns": [
+      "수능|受験生|수험생",
+      "친구모아\\s*아일랜드|친모아",
+      "콜\\s*오브\\s*듀티|모던\\s*워페어",
+      "편집\\s*작업\\s*방송",
+      "츄르\\s*직진냥|김흰둥|치즈냥이|궁디팡팡|할머니\\s*집에\\s*가면|폐교\\s*고양이와의\\s*첫만남",
+      "어플만남|국제연애편|넷플릭스\\s*코리아\\s*10주년|오늘의\\s*한마디\\s*모음집",
+      "군대\\s*갑니다|군대가기전\\s*마지막\\s*합방|여심을\\s*흔들\\s*줄\\s*아는",
+      "채널을\\s*잠시\\s*쉬어가야"
+    ],
+    "horror_override_patterns": [
+      "공포썰|괴담|나폴리탄|공포겜|공포게임"
+    ]
+  },
+  "hard_mode_config": {
+    "off": {
+      "label": "하드 모드 꺼짐 (입문자용)",
+      "description": "사건·실화·미스터리 위주로 보여요. 귀신·심령·깜놀 영상은 숨겨요.",
+      "ui_filter_chips": [
+        "사건사고",
+        "실화",
+        "미스터리",
+        "다큐",
+        "범죄",
+        "해외사건",
+        "역사미스터리"
+      ],
+      "blocked_tags": [
+        "귀신",
+        "흉가체험",
+        "고스트헌터",
+        "무당",
+        "폴터가이스트",
+        "저주",
+        "빙의",
+        "깜놀",
+        "공포게임",
+        "스팀게임",
+        "아날로그호러",
+        "백룸",
+        "SCP",
+        "인외",
+        "크리쳐",
+        "코즈믹호러",
+        "드림코어",
+        "파운드푸티지",
+        "심해공포",
+        "좀비",
+        "공포툰",
+        "오싹툰",
+        "단편영화",
+        "공포라디오",
+        "레딧괴담",
+        "나폴리탄",
+        "이무이"
+      ],
+      "allowed_channels": [
+        "그것이 알고싶다",
+        "궁금한 Y",
+        "썸머썸머",
+        "기묘한 밤"
+      ]
+    },
+    "on": {
+      "label": "하드 모드 켜짐 (전체)",
+      "description": "귀신·공포 영상까지 모두 보여요.",
+      "ui_filter_chips": [
+        "사건사고",
+        "실화",
+        "미스터리",
+        "다큐",
+        "괴담",
+        "귀신",
+        "흉가체험",
+        "공포라디오",
+        "레딧괴담",
+        "공포툰",
+        "아날로그호러",
+        "백룸",
+        "공포게임",
+        "단편영화"
+      ]
+    }
+  },
+  "channels": {
+    "돌비공포라디오": {
+      "type": "공포 라디오·사연",
+      "default_tags": [
+        "공포라디오",
+        "실화",
+        "괴담"
+      ],
+      "title_boilerplate_regex": "ㅣ돌비공포라디오.*",
+      "orig_tag_boilerplate_substrings": [
+        "외계인",
+        "공포게임",
+        "공포툰",
+        "공포영화",
+        "쇼츠",
+        "흉가",
+        "폐가",
+        "강령술",
+        "저주",
+        "심령스팟",
+        "사건사고",
+        "ASMR",
+        "오싹툰"
+      ],
+      "hard_mode_only": true
+    },
+    "공포라디오0.4MHz 쌈무이": {
+      "type": "공포 라디오·사연",
+      "default_tags": [
+        "공포라디오",
+        "실화",
+        "괴담"
+      ],
+      "title_boilerplate_regex": "ㅣ쌈무이.*",
+      "orig_tag_boilerplate_substrings": [
+        "그것이알고싶다",
+        "그알",
+        "무당",
+        "무속",
+        "악귀",
+        "수호신",
+        "빙의"
+      ],
+      "hard_mode_only": true
+    },
+    "이정푼": {
+      "type": "공포 라디오·사연",
+      "default_tags": [
+        "공포라디오",
+        "괴담",
+        "공포"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "슈말코 Sumalco": {
+      "type": "공포 라디오·사연",
+      "default_tags": [
+        "공포라디오",
+        "괴담",
+        "공포"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "알론 공포라디오": {
+      "type": "커뮤니티·번역 괴담",
+      "default_tags": [
+        "레딧괴담",
+        "공포라디오",
+        "ASMR"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "시니컬": {
+      "type": "커뮤니티·번역 괴담",
+      "default_tags": [
+        "레딧괴담",
+        "괴담",
+        "공포"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "스케줄": {
+      "type": "커뮤니티·번역 괴담",
+      "default_tags": [
+        "레딧괴담",
+        "괴담",
+        "미스터리"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "윤시원": {
+      "type": "흉가·심령 체험",
+      "default_tags": [
+        "흉가체험",
+        "고스트헌터",
+        "귀신"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "P.H여우": {
+      "type": "흉가·심령 체험",
+      "default_tags": [
+        "흉가체험",
+        "고스트헌터",
+        "귀신"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [
+        "SCP",
+        "사건",
+        "미스테리"
+      ],
+      "hard_mode_only": true
+    },
+    "강여름": {
+      "type": "아날로그 호러·백룸·인외",
+      "default_tags": [
+        "아날로그호러",
+        "공포게임",
+        "인외"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [
+        "SCP",
+        "에스씨피",
+        "백룸",
+        "엔티티",
+        "entity",
+        "코즈믹",
+        "가위",
+        "수면마비",
+        "쥬라기",
+        "고질라",
+        "AI"
+      ],
+      "hard_mode_only": true
+    },
+    "백룸 한글자막": {
+      "type": "아날로그 호러·백룸·인외",
+      "default_tags": [
+        "백룸",
+        "아날로그호러",
+        "파운드푸티지"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "종이필름": {
+      "type": "아날로그 호러·백룸·인외",
+      "default_tags": [
+        "아날로그호러",
+        "괴담",
+        "드림코어"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "Cryptid Lab": {
+      "type": "아날로그 호러·백룸·인외",
+      "default_tags": [
+        "인외",
+        "크리쳐",
+        "심해공포"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "선오고등학교": {
+      "type": "아날로그 호러·백룸·인외",
+      "default_tags": [
+        "아날로그호러",
+        "파운드푸티지",
+        "괴담"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "림툰_limtoon": {
+      "type": "공포툰·AI 쇼츠·영화 리뷰",
+      "default_tags": [
+        "공포툰",
+        "오싹툰",
+        "괴담"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "으스스괴담극장": {
+      "type": "공포툰·AI 쇼츠·영화 리뷰",
+      "default_tags": [
+        "공포쇼츠",
+        "AI",
+        "괴담"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "홍시네마 𝘏𝘰𝘯𝘨𝘊𝘪𝘯𝘦𝘮𝘢": {
+      "type": "공포툰·AI 쇼츠·영화 리뷰",
+      "default_tags": [
+        "단편영화",
+        "결말포함",
+        "공포"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [
+        "좀비",
+        "공포게임",
+        "SCP",
+        "백룸",
+        "나폴리탄",
+        "레딧",
+        "2ch",
+        "공포라디오"
+      ],
+      "hard_mode_only": true
+    },
+    "김왼팔": {
+      "type": "공포 게임",
+      "default_tags": [
+        "공포게임",
+        "스팀게임",
+        "깜놀"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "수탉": {
+      "type": "공포 게임",
+      "default_tags": [
+        "공포게임",
+        "실황",
+        "스팀게임"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "그것이 알고싶다": {
+      "type": "사건·사고·미스터리",
+      "default_tags": [
+        "사건사고",
+        "다큐",
+        "실화"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": false
+    },
+    "궁금한 Y": {
+      "type": "사건·사고·미스터리",
+      "default_tags": [
+        "사건사고",
+        "다큐",
+        "실화"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [
+        "그것이알고싶다",
+        "그알"
+      ],
+      "hard_mode_only": false
+    },
+    "썸머썸머": {
+      "type": "사건·사고·미스터리",
+      "default_tags": [
+        "사건사고",
+        "해외사건",
+        "트루크라임"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": false
+    },
+    "기묘한 밤": {
+      "type": "사건·사고·미스터리",
+      "default_tags": [
+        "미스터리",
+        "역사미스터리",
+        "실화"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [
+        "초고대문명",
+        "고대문명",
+        "UFO",
+        "외계인"
+      ],
+      "hard_mode_only": false
+    },
+    "철멍뭉": {
+      "type": "사건·사고·미스터리",
+      "default_tags": [
+        "미스터리",
+        "사건사고",
+        "괴담"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    },
+    "여우괴담": {
+      "type": "사건·사고·미스터리",
+      "default_tags": [
+        "괴담",
+        "실화",
+        "미스터리"
+      ],
+      "title_boilerplate_regex": null,
+      "orig_tag_boilerplate_substrings": [],
+      "hard_mode_only": true
+    }
+  },
+  "tag_rules": [
+    {
+      "tag": "백룸",
+      "category": "소재·세계관",
+      "priority": 1,
+      "pattern": "백룸|backroom"
+    },
+    {
+      "tag": "아날로그호러",
+      "category": "소재·세계관",
+      "priority": 1,
+      "pattern": "아날로그\\s*호러|analog\\s*horror|vhshorror|노바디포|novadepot|이상현상\\s*기록|방영금지|기록[_\\s]*00"
+    },
+    {
+      "tag": "SCP",
+      "category": "소재·세계관",
+      "priority": 1,
+      "pattern": "\\bscp\\b|scp-\\d+|에스씨피|케테르"
+    },
+    {
+      "tag": "드림코어",
+      "category": "소재·세계관",
+      "priority": 1,
+      "pattern": "드림코어|dreamcore|위어드코어|리미널\\s*스페이스|리미널"
+    },
+    {
+      "tag": "코즈믹호러",
+      "category": "소재·세계관",
+      "priority": 1,
+      "pattern": "코즈믹\\s*호러|코스믹\\s*호러|크툴루"
+    },
+    {
+      "tag": "파운드푸티지",
+      "category": "형식·연출",
+      "priority": 1,
+      "pattern": "파운드\\s*푸티지|출처\\s*미상|tape\\s*\\d"
+    },
+    {
+      "tag": "다크웹",
+      "category": "소재·세계관",
+      "priority": 1,
+      "pattern": "다크웹|딥웹|시카다\\s*3301|인터넷\\s*공포|온라인\\s*공포"
+    },
+    {
+      "tag": "나폴리탄",
+      "category": "형식·연출",
+      "priority": 1,
+      "pattern": "나폴리탄"
+    },
+    {
+      "tag": "이무이",
+      "category": "형식·연출",
+      "priority": 1,
+      "pattern": "이해하면\\s*무서운|이해하면\\s*소름|이무이"
+    },
+    {
+      "tag": "심해공포",
+      "category": "소재·세계관",
+      "priority": 1,
+      "pattern": "심해|thalassophobia|deepsea|바다생물|해양생물"
+    },
+    {
+      "tag": "AI",
+      "category": "형식·연출",
+      "priority": 1,
+      "pattern": "\\bai\\b|인공지능|챗gpt|챗지피티|ai\\s*괴담"
+    },
+    {
+      "tag": "인외",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "인외|엔티티|entity|인간을\\s*흉내|사람\\s*아님|가짜"
+    },
+    {
+      "tag": "크리쳐",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "크리쳐|크립티드|cryptid|괴생명체|괴물|요괴|장산범|미확인"
+    },
+    {
+      "tag": "좀비",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "좀비|바이러스"
+    },
+    {
+      "tag": "무당",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "무당|무속|신내림|굿|박수무당|만신|신당|신병|사주|퇴마"
+    },
+    {
+      "tag": "귀신",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "귀신|악귀|지박령|당집귀|당신의\\s*집에\\s*귀신이|수호령|수호신|반려귀|사취|기생귀"
+    },
+    {
+      "tag": "폴터가이스트",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "폴터가이스트"
+    },
+    {
+      "tag": "저주",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "저주|흑마술|마녀|강령술|금기|집터|도깨비터"
+    },
+    {
+      "tag": "빙의",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "빙의|가위눌림|수면마비"
+    },
+    {
+      "tag": "사이비",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "사이비|컬트|포교|전도사"
+    },
+    {
+      "tag": "미제사건",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "미제\\s*사건|콜드케이스|미검거|영구\\s*미제"
+    },
+    {
+      "tag": "살인사건",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "살인|백골|시신|사망사건|의문사|방화사건"
+    },
+    {
+      "tag": "실종",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "실종|유괴|납치"
+    },
+    {
+      "tag": "범죄",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "범죄|절도|스토킹|폭행|학대|사기|해킹|수배자|사채|트루크라임"
+    },
+    {
+      "tag": "트루크라임",
+      "category": "장르·대분류",
+      "priority": 2,
+      "pattern": "트루\\s*크라임"
+    },
+    {
+      "tag": "해외사건",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "해외\\s*사건|해외\\s*범죄|미국\\s*사건|미국실화|일본\\s*사건|영국에서"
+    },
+    {
+      "tag": "역사미스터리",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "역사\\s*미스터리|초고대문명|고대문명|조선시대|2차\\s*세계대전|문화대혁명|소록도|나치|\\[역사\\]|바르샤바"
+    },
+    {
+      "tag": "UFO",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "\\bufo\\b|외계인|화성\\s*탐사|우주\\s*공포"
+    },
+    {
+      "tag": "도시전설",
+      "category": "소재·세계관",
+      "priority": 2,
+      "pattern": "도시전설|도시괴담|빨간마스크|지하철\\s*2호선\\s*괴담|516\\s*도로"
+    },
+    {
+      "tag": "흉가체험",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "흉가|폐가|폐교|폐촌|심령\\s*스팟|공포스팟|공포흉가|곤지암"
+    },
+    {
+      "tag": "고스트헌터",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "고스트\\s*헌터|ghost\\s*hunter|심령\\s*탐사"
+    },
+    {
+      "tag": "레딧괴담",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "레딧|reddit|2ch|5ch|4chan|스레괴|서양\\s*커뮤니티|일본\\s*괴담"
+    },
+    {
+      "tag": "공포게임",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "공포\\s*게임|호러\\s*게임|공겜|로블록스|스팀게임|steam|게임스토리|생존\\s*게임|그래니|프레디|모노크롬|도어즈|8번출구"
+    },
+    {
+      "tag": "스팀게임",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "스팀게임|\\bsteam\\b|인디게임"
+    },
+    {
+      "tag": "공포툰",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "공포툰|영상툰|공포\\s*애니|무서운\\s*만화|horror\\s*comics"
+    },
+    {
+      "tag": "오싹툰",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "오싹툰|오싹한제보툰"
+    },
+    {
+      "tag": "단편영화",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "단편영화|공포영화|영화리뷰|호러영화|팬메이드"
+    },
+    {
+      "tag": "결말포함",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "결말포함"
+    },
+    {
+      "tag": "공포라디오",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "공포\\s*라디오|시들무|시청자\\s*공포썰|공포인터뷰|쌈더게스트|틀고\\s*주무세요"
+    },
+    {
+      "tag": "ASMR",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "\\basmr\\b|수면\\s*괴담|잠잘때"
+    },
+    {
+      "tag": "다큐",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "다큐|시사|교양|궁금한이야기y|그것이\\s*알고싶다|그알|스캔|시그널|trackery"
+    },
+    {
+      "tag": "공포쇼츠",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "괴담극장|괴담\\s*극장|공포\\s*쇼츠"
+    },
+    {
+      "tag": "쇼츠",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "#shorts|쇼츠|짧은\\s*그알|숏와이"
+    },
+    {
+      "tag": "깜놀",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "갑툭튀|깜놀|비명\\s*주의"
+    },
+    {
+      "tag": "탈출",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "탈출|살아남기|생존하기"
+    },
+    {
+      "tag": "반전",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "반전"
+    },
+    {
+      "tag": "실황",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "실황"
+    },
+    {
+      "tag": "기괴",
+      "category": "형식·연출",
+      "priority": 3,
+      "pattern": "기괴|기묘"
+    },
+    {
+      "tag": "사건사고",
+      "category": "장르·대분류",
+      "priority": 4,
+      "pattern": "사건\\s*사고|실제\\s*사건|\\[사건사고\\]|항공사고|비행기\\s*사고"
+    },
+    {
+      "tag": "실화",
+      "category": "장르·대분류",
+      "priority": 4,
+      "pattern": "실화|실제\\s*이야기|경험담|실존\\s*인물"
+    },
+    {
+      "tag": "미스터리",
+      "category": "장르·대분류",
+      "priority": 4,
+      "pattern": "미스터리|미스테리|불가사의|mystery"
+    },
+    {
+      "tag": "괴담",
+      "category": "장르·대분류",
+      "priority": 4,
+      "pattern": "괴담|공포썰|무서운\\s*이야기"
+    },
+    {
+      "tag": "공포",
+      "category": "장르·대분류",
+      "priority": 4,
+      "pattern": "공포|호러|horror|소름"
+    }
+  ]
+}

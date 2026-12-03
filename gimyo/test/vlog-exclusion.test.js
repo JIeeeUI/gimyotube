@@ -1,5 +1,5 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
-const {openDb}=require('../src/db');const {createFeed}=require('../src/feed');const {createPicks}=require('../src/picks');const {createCollector}=require('../src/collector');const {createYoutube}=require('../src/youtube');const {classifyContent}=require('../src/content-filter');
+const {openDb}=require('../src/db');const {createFeed}=require('../src/feed');const {createPicks}=require('../src/picks');const {createCollector}=require('../src/collector');const {createYoutube}=require('../src/youtube');const {isVlog}=require('../src/content-filter');
 const playlist='PL4Q4wmoD74BmzIi5Y3sekgRwHzlwzwRAu',day=864e5,initial=Date.parse('2026-12-03');
 test('V3 HTTP excludes vlog and playlist IDs, keeps detail, and closes its ephemeral port',async t=>{
  const {createApp}=require('../server');const {loadConfig}=require('../src/config');const net=require('node:net');
@@ -14,8 +14,8 @@ test('V3 HTTP excludes vlog and playlist IDs, keeps detail, and closes its ephem
  await assert.rejects(new Promise((resolve,reject)=>{const socket=net.connect({host:'127.0.0.1',port});socket.once('connect',()=>{socket.destroy();resolve();});socket.once('error',reject);}),e=>e.code==='ECONNREFUSED');
 });
 test('V1 vlog substring and Korean equivalent override horror without hiding other titles',()=>{
- for(const title of ['공포 VLOG','귀신 브이로그','myvlogvideo','ＶＬＯＧ 괴담'])assert.equal(classifyContent({title}),'non_horror',title);
- assert.equal(classifyContent({title:'귀신 이야기'}),'horror');
+ for(const title of ['공포 VLOG','귀신 브이로그','myvlogvideo','ＶＬＯＧ 괴담'])assert.equal(isVlog(title),true,title);
+ assert.equal(isVlog('귀신 이야기'),false);
 });
 test('V2 playlist client reads every page with 50 entries and sanitizes failures',async()=>{
  const seen=[];const youtube=createYoutube({key:'secret-test-key',fetchImpl:async raw=>{
@@ -67,7 +67,7 @@ test('V2 missing prior playlist and quota/auth failures do not abort collection;
 });
 test('V1/V2 home and fixed picks hide exclusions in either mode while detail and bookmarks survive',t=>{
  const db=openDb(':memory:');t.after(()=>db.close());const now=()=>initial;
- for(const [id,title] of [['video001','공포 브이로그'],['video002','사건'],['video003','미스터리']])db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,fixture) VALUES(?,?,\'test\',\'test\',60,?,?,0,1,1)').run(id,title,new Date(initial).toISOString(),new Date(initial).toISOString());
+ for(const [id,title] of [['video001','공포 브이로그'],['video002','사건'],['video003','미스터리']])db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,fixture) VALUES(?,?,\'test\',\'기묘한 밤\',60,?,?,0,1,1)').run(id,title,new Date(initial).toISOString(),new Date(initial).toISOString());
  const feed=createFeed({db,defaultChannels:['test'],fixture:true,now}),picks=createPicks({db,feed,now});
  for(const hard of [false,true])assert.deepEqual(feed.feedFor({hard}).videos.map(v=>v.id),['video002','video003']);
  const pair=picks.today({hard:true}).pair;db.prepare('INSERT INTO excluded_playlist_videos(playlist_id,video_id,fetched_at) VALUES(?,?,?)').run(playlist,pair[0].id,new Date(initial).toISOString());

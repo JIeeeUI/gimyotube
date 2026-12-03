@@ -2,17 +2,17 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const entries=require('../default-channels');
 const {createYoutube}=require('../src/youtube');
-test('C1 six requested channel profiles extend existing roster to 26',()=>{
- assert.equal(entries.length,26);
- assert.deepEqual(entries.slice(20).map(({name,input,tone})=>({name,input,tone})),[
-  {name:'그것이 알고 싶다',input:'@sbstruth',tone:'soft'},
-  {name:'궁금한이야기 Y',input:'@sbswhystory',tone:'soft'},
-  {name:'스케줄',input:'@SCHZUL',tone:'mixed'},
-  {name:'시니컬',input:'@cynicalism',tone:'mixed'},
-  {name:'슈말코',input:'@sumalco',tone:'mixed'},
-  {name:'알론 공포 라디오',input:'@알론공포라디오',tone:'hard'}
+test('C1 six requested channel profiles extend existing roster to 25',()=>{
+ assert.equal(entries.length,25);
+ assert.deepEqual(entries.slice(19).map(({name,input})=>({name,input})),[
+  {name:'그것이 알고 싶다',input:'@sbstruth'},
+  {name:'궁금한이야기 Y',input:'@sbswhystory'},
+  {name:'스케줄',input:'@SCHZUL'},
+  {name:'시니컬',input:'@cynicalism'},
+  {name:'슈말코',input:'@sumalco'},
+  {name:'알론 공포 라디오',input:'@알론공포라디오'}
  ]);
- assert.equal(new Set(entries.map(c=>c.input)).size,26);
+ assert.equal(new Set(entries.map(c=>c.input)).size,25);
 });
 test('C1 Korean handles and encoded channel URLs reach forHandle intact without search',async()=>{
  const seen=[];

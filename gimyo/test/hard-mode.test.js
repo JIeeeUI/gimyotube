@@ -1,22 +1,17 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {openDb}=require('../src/db');const {createFeed}=require('../src/feed');const {createPicks}=require('../src/picks');const {createComments}=require('../src/comments');
 const {createApp}=require('../server');const {loadConfig}=require('../src/config');
-const {classifyTone}=require('../src/content-filter');
+
 const time=Date.parse('2026-12-02T00:00:00Z');
 function setup(t){
  const db=openDb(':memory:');t.after(()=>db.close());
  db.exec("INSERT INTO users(id,email) VALUES(1,'a@test.test'),(2,'b@test.test')");
- for(let i=0;i<22;i++)db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,tags) VALUES(?,?,\'test\',\'test\',60,?,?,0,1,?)').run('video'+String(i).padStart(3,'0'),i<2?'사회 사건':'귀신 공포',new Date(time).toISOString(),new Date(time).toISOString(),JSON.stringify([i<2?'사건사고':'공포']));
+ for(let i=0;i<22;i++)db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,tags) VALUES(?,?,\'test\',\'기묘한 밤\',60,?,?,0,1,?)').run('video'+String(i).padStart(3,'0'),i<2?'사회 사건':'귀신 공포',new Date(time).toISOString(),new Date(time).toISOString(),JSON.stringify([i<2?'사건사고':'공포']));
  const feed=createFeed({db,defaultChannels:['test'],now:()=>time,fixture:false});const picks=createPicks({db,feed,now:()=>time});
  return {db,feed,picks,comments:createComments({db,picks,now:()=>time})};
 }
-test('H1 tone is independent, hard wins over soft, tags and NFKC/case work',()=>{
- for(const title of ['귀신 실종 사건','흉가','ＧＨＯＳＴ case','AI 공포','백룸','HaUnTeD'])assert.equal(classifyTone({title}),'hard');
- for(const title of ['사이비 사건','실화 이야기','그것이 알고 싶다','사회 문제','범죄 수사','살인사건','불륜'])assert.equal(classifyTone({title}),'soft');
- assert.equal(classifyTone({title:'오늘의 이야기'}),'unknown');
- for(const tags of [['공포게임'],['SCP'],['아날로그호러'],'["귀신"]'])assert.equal(classifyTone({title:'실화 사건',tags}),'hard');
- assert.equal(classifyTone({title:'실화 사건',tags:['일상','게임']}),'soft');
-});
+test('P3 hard mode uses pipeline output and four allowed channels',()=>{const {runPipeline}=require('../src/tag-pipeline');assert.equal(runPipeline({channelName:'personal',title:'실화',tags:[]}).hardOnly,true);assert.equal(runPipeline({channelName:'기묘한 밤',title:'실화',tags:[]}).hardOnly,false);});
+
 test('H2 mode pairs persist separately, writes accept either existing pair, one vote per day',t=>{
  const f=setup(t);assert.equal(f.feed.feedFor().videos.length,22);assert.equal(f.feed.feedFor({hard:false}).videos.length,2);
  assert.throws(()=>f.comments.create(1,'video000','아직 후보가 없습니다'),e=>e.code==='not_candidate');
@@ -57,7 +52,7 @@ test('H4 HTTP hard defaults off, validates all routes, filters tags, fixture mod
  assert.ok(off.videos.every(v=>app.feed.offVisible(v)));assert.equal(on.collecting,false);
  const hidden=on.videos.find(v=>!app.feed.offVisible(v));assert.equal((await get('/api/video/'+hidden.id)).status,200);
  // Shared tags may now match visible soft-channel videos in both modes.
- config.featuredTags.push('hidden-only');
+ 
  app.db.prepare('UPDATE videos SET tags=? WHERE id=?').run(JSON.stringify([...hidden.tags,'hidden-only']),hidden.id);
  for(const hard of [0,1]){const tags=(await get('/api/config?hard='+hard)).data.featuredTags;assert.deepEqual(tags,app.feed.featuredTags(config.featuredTags,{hard:Boolean(hard)}));}
  assert.notDeepEqual((await get('/api/config?hard=0')).data.featuredTags,(await get('/api/config?hard=1')).data.featuredTags);

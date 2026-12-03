@@ -25,8 +25,8 @@ function setup(t,close=true) {
  return {db,collector,fetchImpl,now:()=>time,clock:n=>time=n,calls:()=>calls,fail:()=>fail=true};
 }
 
-test('C1 expanding recent twenty-channel cache to 26 refreshes immediately and skips one failed handle',async t=>{
- const entries=require('../default-channels');assert.equal(entries.length,26);
+test('C1 expanding recent twenty-channel cache to 25 refreshes immediately and skips one failed handle',async t=>{
+ const entries=require('../default-channels');assert.equal(entries.length,25);
  const f=setup(t),old=entries.slice(0,20).map(c=>c.input);
  await f.collector(old).refresh();assert.equal(f.collector(old).needsRefresh,false);
  const current=entries.map(c=>c.input),expanded=f.collector(current);
@@ -34,7 +34,7 @@ test('C1 expanding recent twenty-channel cache to 26 refreshes immediately and s
  await expanded.ensureFresh();assert.ok(f.calls()>before);assert.equal(expanded.needsRefresh,false);
  const partial=f.collector(['@missing',...current]);const result=await partial.refresh();
  assert.equal(result.skipped,1);assert.equal(result.videos,1);
- assert.equal(f.db.prepare('SELECT count(*) n FROM default_channels').get().n,26);
+ assert.equal(f.db.prepare('SELECT count(*) n FROM default_channels').get().n,25);
  assert.equal(partial.needsRefresh,false);
 });
 test('H2 signatures are sorted, persist only full success, and changed defaults refresh recent cache',async t=>{
@@ -71,7 +71,7 @@ test('H2 startup with recent legacy cache and no signature collects without with
  await new Promise(r=>app.listen(0,'127.0.0.1',r));
  t.after(async()=>{release();await app.collection.idle();await new Promise(r=>app.close(r));f.db.close();});
  const timer=startCollection(app,config);t.after(()=>clearInterval(timer));
- const get=async()=>{const res=await fetch(`http://127.0.0.1:${app.address().port}/api/feed`,{signal:AbortSignal.timeout(1000)});assert.equal(res.status,200);return res.json();};
+ const get=async()=>{const res=await fetch(`http://127.0.0.1:${app.address().port}/api/feed?hard=1`,{signal:AbortSignal.timeout(1000)});assert.equal(res.status,200);return res.json();};
  const before=await get();assert.equal(before.collecting,true);assert.equal(before.stale,true);assert.deepEqual(before.videos.map(v=>v.id),['video01']);
  release();await app.collection.idle();const after=await get();assert.equal(after.collecting,false);assert.equal(after.stale,false);assert.equal(after.videos.length,1);
 });

@@ -1,4 +1,6 @@
-module.exports = [
+const {loadRules,normalize}=require('./src/tag-pipeline');
+const excluded=new Set(loadRules().excluded_channels.map(c=>normalize(c.channel)));
+const entries = [
  ['돌비공포라디오','UC9aUIOFL_OeARVA6MtBTZAQ'],
  ['썸머썸머','썸머썸머'],['기묘한 밤','기묘한 밤'],
  ['공포라디오0.4MHz 쌈무이','UCsIlEiZosJUAtSfNADFiJSg'],
@@ -13,6 +15,7 @@ module.exports = [
  ['그것이 알고 싶다','@sbstruth'],['궁금한이야기 Y','@sbswhystory'],
  ['스케줄','@SCHZUL'],['시니컬','@cynicalism'],['슈말코','@sumalco'],
  ['알론 공포 라디오','@알론공포라디오'],
-].map(([name,input])=>({name,input,...(name==='썸머썸머'?{excludedPlaylistId:'PL4Q4wmoD74BmzIi5Y3sekgRwHzlwzwRAu'}:{}),tone:
- ['썸머썸머','기묘한 밤','그것이 알고 싶다','궁금한이야기 Y'].includes(name) ? 'soft' :
- ['이정푼','철멍뭉','딱봐도','스케줄','시니컬','슈말코'].includes(name) ? 'mixed' : 'hard'}));
+].map(([name,input])=>({name,input,...(name==='썸머썸머'?{excludedPlaylistId:'PL4Q4wmoD74BmzIi5Y3sekgRwHzlwzwRAu'}:{})}));
+module.exports=entries.filter(c=>!excluded.has(normalize(c.name)));
+// Retain retired inputs only to recognize pre-removal collection signatures.
+Object.defineProperty(module.exports,'retiredInputs',{value:entries.filter(c=>excluded.has(normalize(c.name))).map(c=>c.input)});

@@ -180,7 +180,7 @@ test('S2 legacy reused user ID has a fresh comment rate limit after HTTP withdra
   const f=await setup(t,{db:openDb(file)});
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   assert.equal(f.db.prepare("SELECT sql FROM sqlite_master WHERE name='users'").get().sql,schema);
-  const videoId=(await f.req('/api/picks/today')).data.pair[0].id;
+  const videoId=(await f.req('/api/picks/today?hard=1')).data.pair[0].id;
   for(let i=0;i<5;i++) assert.equal((await f.req('/api/comments','POST',{videoId,text:'old'},2)).status,201);
   assert.equal((await f.req('/api/comments','POST',{videoId,text:'sixth'},2)).status,429);
   // Failed withdrawal must retain the old user's rate limit.

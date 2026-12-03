@@ -6,7 +6,6 @@
   <title>기묘튜브</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="api.js"></script>
-  <script defer src="tag-selector.js"></script>
   <script defer src="feed-pager.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -34,7 +33,7 @@
         <section class="hard-mode-bar" aria-label="하드 모드 설정">
           <div class="hard-mode-copy">
             <span id="hard-mode-label" class="hard-mode-label">하드 모드</span>
-            <p id="hard-mode-desc" class="hard-mode-desc">사건·실화 위주로 보여요. 귀신·공포 영상은 숨겨요.</p>
+            <p id="hard-mode-desc" class="hard-mode-desc">사건·실화·미스터리 채널만 보여요. 귀신·공포 영상은 숨겨요.</p>
           </div>
           <button
             type="button"
@@ -80,9 +79,9 @@
           </div>
         </section>
 
-        <section class="feed-section" aria-label="내 채널 영상">
+        <section class="feed-section" aria-label="기묘튜브 영상">
           <div class="section-head">
-            <h2 id="feed-heading" class="section-title">내 채널 영상</h2>
+            <h2 id="feed-heading" class="section-title">기묘튜브 영상</h2>
             <span id="feed-mode-badge" class="sample-mini-badge is-hidden">샘플 데이터</span>
           </div>
           <p id="feed-curation-note" class="section-note feed-curation-note">일상·일반 게임 영상이 올라올 수 있어요. 관리자에게 제보해 주시면 해당 영상을 제외해 드려요.</p>
@@ -362,6 +361,7 @@
                     >
                     <button type="submit" class="accent-btn">추가</button>
                   </form>
+                  <p id="my-channel-hard-mode-note" class="section-note is-hidden">직접 추가한 채널은 하드 모드 켜짐 상태에서 표시됩니다</p>
                   <ul id="my-channels-list" class="channel-list"></ul>
                 </section>
 

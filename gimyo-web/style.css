@@ -827,6 +827,24 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.mini-tag-btn {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.35;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.mini-tag-btn:hover {
+  border-color: var(--teal);
+  color: var(--text);
+}
+
+.mini-tag-btn.is-active {
+  background-color: var(--teal-soft);
+  border-color: var(--teal);
+  color: #ccfbf1;
+}
+
 .card-action-bar {
   display: flex;
   flex-wrap: wrap;

@@ -16,8 +16,8 @@ test('D1 all mixed default inputs collect and retain readable personal names',as
  const data=createUserData({db:app.db,feed:app.feed,config});
  assert.deepEqual(data.state(1).myChannels.map(c=>c.name),entries.map(c=>c.name));
  await app.collection.start();assert.equal(app.collection.errorKind,null);
- assert.equal(app.feed.feedFor().videos.length,26);
- assert.equal(app.db.prepare('SELECT count(*) n FROM default_channels').get().n,26);
+ assert.equal(app.feed.feedFor().videos.length,25);
+ assert.equal(app.db.prepare('SELECT count(*) n FROM default_channels').get().n,25);
  assert.deepEqual(data.state(1).myChannels.map(c=>c.name),entries.map(c=>c.name));
  assert.ok(data.state(1).myChannels.every(c=>c.isDefault));
 });
@@ -28,15 +28,15 @@ test('D2 fixture startup is inert and admin refresh waits for completion',async 
  await new Promise(r=>app.listen(0,'127.0.0.1',r));t.after(async()=>{release();await new Promise(r=>app.close(r));});
  assert.equal(startCollection(app,config),null);
  const root=`http://127.0.0.1:${app.address().port}`;
- assert.equal((await (await fetch(root+'/api/feed')).json()).collecting,false);
+ assert.equal((await (await fetch(root+'/api/feed?hard=1')).json()).collecting,false);
  const login=await fetch(root+'/api/auth/dev',{method:'POST',headers:{'X-Gimyo':'1','Content-Type':'application/json'},body:JSON.stringify({email:'admin@test.test'})});
  const cookie=login.headers.get('set-cookie').split(';')[0];await login.text();
  config.fixture=false;config.youtubeKey='fake';let done=false;
  const request=fetch(root+'/api/admin/refresh',{method:'POST',headers:{'X-Gimyo':'1',Cookie:cookie}}).then(async r=>{await r.text();done=true;return r.status;});
  await new Promise(r=>setTimeout(r,30));assert.equal(done,false);release();assert.equal(await request,204);
 });
-test('D1 twenty-six defaults preserve labels before collection and allow overrides',()=>{
- const c=loadConfig({});assert.equal(c.defaultChannels.length,26);
+test('D1 twenty-five defaults preserve labels before collection and allow overrides',()=>{
+ const c=loadConfig({});assert.equal(c.defaultChannels.length,25);
  assert.equal(c.defaultChannels[0],'UC9aUIOFL_OeARVA6MtBTZAQ');
  assert.deepEqual(loadConfig({DEFAULT_CHANNELS:'  '}).defaultChannels,c.defaultChannels);
  assert.deepEqual(loadConfig({DEFAULT_CHANNELS:'@custom'}).defaultChannels,['@custom']);
@@ -56,7 +56,7 @@ test('D2 slow fake fetch never blocks feed, completion and cooldown use injected
  await new Promise(r=>app.listen(0,'127.0.0.1',r));
  t.after(async()=>{release();try {await app.collection?.idle();} finally {await new Promise(r=>app.close(r));}});
  const timer=startCollection(app,config);assert.equal(timer.hasRef(),false);t.after(()=>clearInterval(timer));
- const get=async()=>{const r=await fetch(`http://127.0.0.1:${app.address().port}/api/feed`,{signal:AbortSignal.timeout(1000)});assert.equal(r.status,200);return r.json();};
+ const get=async()=>{const r=await fetch(`http://127.0.0.1:${app.address().port}/api/feed?hard=1`,{signal:AbortSignal.timeout(1000)});assert.equal(r.status,200);return r.json();};
  let r=await get();assert.equal(r.collecting,true);assert.deepEqual(r.videos,[]);assert.match(r.notice,/[가-힣]/);
  release();await app.collection.idle();r=await get();assert.equal(r.collecting,false);assert.equal(r.videos.length,1);
  time+=25*3600000;gate=new Promise(r=>release=r);r=await get();assert.equal(r.stale,true);assert.equal(r.collecting,true);assert.equal(r.videos.length,1);
