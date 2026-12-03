@@ -5,7 +5,7 @@ const { createHash, randomInt } = require('node:crypto');
 const DAY = 864e5;
 const normalized = value => String(value).trim().toLowerCase();
 const searchText = value => normalized(value).replace(/\s/g, '');
-const matchesTag = (row, tag) => searchText(row.title).includes(tag) || array(row.tags).some(t => searchText(t).includes(tag));
+const matchesTag = (row, tag) => searchText(row.title).includes(tag) || array(row.tags).some(t => searchText(t).replace(/^#/, '') === tag);
 function array(value) {
   try { const result = JSON.parse(value); return Array.isArray(result) ? result : []; }
   catch { return []; }

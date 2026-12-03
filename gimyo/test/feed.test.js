@@ -19,6 +19,25 @@ function seed(db, { id = 'live01', channel = 'default', kids = 0, age = 0, fixtu
   db.prepare('INSERT INTO videos(id,channel_id,channel_name,title,duration_sec,published_at,made_for_kids,embeddable,fetched_at,fixture,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
     .run(id, channel, channel, '폐가 AI', 100, new Date(now).toISOString(), kids, 1, new Date(now - age).toISOString(), fixture, '["#폐가","AI"]');
 }
+
+test('H1 raw tags match exactly after hash whitespace and case normalization; titles remain substring matches',t=>{
+  const db=dbFor(t),feed=createFeed({db,defaultChannels:['default'],fixture:false,now:()=>now});
+  const cases=[
+    ['partial','이야기',['공포게임추천'],'공포게임',false],
+    ['hash','이야기',['#공포게임'],'공포게임',true],
+    ['space','이야기',['공포 게임'],'공포게임',true],
+    ['title','새로운 공포 게임 이야기',[],'공포게임',true],
+    ['case','이야기',[' # HoRRoR Game '],'horror game',true],
+    ['suffix','이야기',['horrorgames'],'horror game',false],
+    ['engtitle','New HORROR GAME story',[],'horror game',true],
+  ];
+  for(const [id,title,tags,query,expected] of cases){
+    db.exec('DELETE FROM videos');seed(db,{id});
+    db.prepare('UPDATE videos SET title=?,tags=? WHERE id=?').run(title,JSON.stringify(tags),id);
+    assert.deepEqual(feed.feedFor({tag:query,hard:true}).videos.map(v=>v.id),expected?[id]:[],id);
+    assert.deepEqual(feed.featuredTags([query],{hard:true}),expected?[query]:[],id);
+  }
+});
 test('fixture source copies 13 videos, preserves real IDs and excludes two unsafe videos', t => {
   const db = dbFor(t); const defaults = loadFixtures(db, { now: () => now });
   assert.equal(db.prepare('SELECT count(*) AS n FROM videos WHERE fixture=1').get().n, 13);

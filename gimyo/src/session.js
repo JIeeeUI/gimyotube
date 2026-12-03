@@ -30,7 +30,7 @@ function parseCookie(header, name) {
   try { return decodeURIComponent(matches[0].slice(matches[0].indexOf('=') + 1)); }
   catch { return null; }
 }
-function sessionCookie(token, { clear = false } = {}) {
-  return `gimyo_sid=${clear ? '' : encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/${clear ? '; Max-Age=0' : ''}`;
+function sessionCookie(token, { clear = false, secure = false } = {}) {
+  return `gimyo_sid=${clear ? '' : encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/${clear ? '; Max-Age=0' : ''}${secure ? '; Secure' : ''}`;
 }
 module.exports = { createSessions, parseCookie, sessionCookie };
