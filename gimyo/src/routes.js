@@ -7,15 +7,15 @@ function hardMode(ctx) {
   return values[0]==='1';
 }
 
-function registerAuthRoutes(router, { db, sessions, auth, deleteAccount }) {
+function registerAuthRoutes(router, { db, sessions, auth, deleteAccount, secureCookie = () => false }) {
   const cookieToken = ctx => parseCookie(ctx.req.headers.cookie, 'gimyo_sid');
-  const clearCookie = ctx => ctx.res.setHeader('Set-Cookie', sessionCookie('', { clear: true }));
+  const clearCookie = ctx => ctx.res.setHeader('Set-Cookie', sessionCookie('', { clear: true, secure: secureCookie(ctx.req) }));
   async function login(ctx, authenticate) {
     const user = await authenticate();
     // Rotate only after successful authentication. Never return tokens in JSON.
     sessions.destroy(cookieToken(ctx));
     const token = sessions.create(user.id);
-    ctx.res.setHeader('Set-Cookie', sessionCookie(token));
+    ctx.res.setHeader('Set-Cookie', sessionCookie(token, { secure: secureCookie(ctx.req) }));
     ctx.json(200, { user });
   }
   router.add('GET', '/api/me', async ctx => ctx.json(200, { user: ctx.user }));

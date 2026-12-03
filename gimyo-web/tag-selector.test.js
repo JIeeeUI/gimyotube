@@ -233,3 +233,65 @@ test('하드 모드 OFF: 카드 태그에서 공포 단어 제외 후 남은 후
   }, { hardMode: false });
   assert.deepEqual(sparseOff, ['#도시전설']);
 });
+
+test('preferTag: 원본 태그에 정확히 일치하면 맨 앞에 포함하고 최대 3개·중복 없이 유지한다', () => {
+  const video = {
+    id: 'prefer-1',
+    title: '심야 공포게임 실황 플레이',
+    channelName: '수탉',
+    tags: ['수탉', '공포', '공포게임', '실황', '무서운이야기', '사건사고']
+  };
+
+  // 기본 3개: ['#공포', '#공포게임', '#실황']
+  const base = selectCardTags(video, { hardMode: true });
+  assert.deepEqual(base, ['#공포', '#공포게임', '#실황']);
+
+  // 기본 3개에 없던 원본 태그(앞 # 유무·대소문자/공백 무시) -> 맨 앞 포함, 가장 낮은 우선순위('#실황') 제외해 3개 유지
+  const withPrefer = selectCardTags(video, { hardMode: true, preferTag: '#무서운이야기' });
+  assert.deepEqual(withPrefer, ['#무서운이야기', '#공포', '#공포게임']);
+  assert.equal(withPrefer.length, 3);
+
+  // 이미 기본 3개에 포함된 태그 -> 중복 없이 맨 앞으로 이동하며 3개 유지
+  const withExisting = selectCardTags(video, { hardMode: true, preferTag: '실황' });
+  assert.deepEqual(withExisting, ['#실황', '#공포', '#공포게임']);
+  assert.equal(new Set(withExisting).size, 3);
+});
+
+test('preferTag: 원본 태그에 없으면(제목 일치 등) 기존 결과 그대로 유지한다', () => {
+  const video = {
+    id: 'prefer-2',
+    title: '사건사고 현장 실화 괴담',
+    channelName: '기묘한 밤',
+    tags: ['괴담', '실화', '도시전설', '역사']
+  };
+
+  const base = selectCardTags(video, { hardMode: false });
+  const withMissing = selectCardTags(video, { hardMode: false, preferTag: '#사건사고' });
+  assert.deepEqual(withMissing, base);
+});
+
+test('preferTag: 하드 모드 OFF에서는 공포 단어 preferTag를 넣지 않고, 비공포 preferTag는 포함한다', () => {
+  const video = {
+    id: 'prefer-3',
+    title: '역사 미스터리 실화 추적',
+    channelName: '기묘한 밤',
+    tags: ['공포', '무서운이야기', '괴담', '실화', '역사', '사건사고']
+  };
+
+  // OFF + 공포 단어 preferTag -> 제외(기존 OFF 결과 그대로)
+  const offBase = selectCardTags(video, { hardMode: false });
+  const offHardPrefer = selectCardTags(video, { hardMode: false, preferTag: '#공포' });
+  assert.deepEqual(offHardPrefer, offBase);
+  assert.ok(offHardPrefer.every(t => !isHardTagText(t)));
+
+  const offScaryPrefer = selectCardTags(video, { hardMode: false, preferTag: '#무서운이야기' });
+  assert.deepEqual(offScaryPrefer, offBase);
+  assert.ok(offScaryPrefer.every(t => !isHardTagText(t)));
+
+  // OFF + 비공포 preferTag -> 맨 앞 포함, 3개 유지
+  const offSoftPrefer = selectCardTags(video, { hardMode: false, preferTag: '#사건사고' });
+  assert.equal(offSoftPrefer[0], '#사건사고');
+  assert.equal(offSoftPrefer.length, 3);
+  assert.equal(new Set(offSoftPrefer).size, 3);
+  assert.ok(offSoftPrefer.every(t => !isHardTagText(t)));
+});

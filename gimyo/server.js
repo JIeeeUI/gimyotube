@@ -1,7 +1,7 @@
 const http = require('node:http');
 const {createCollection}=require('./src/collection');
 const { loadConfig } = require('./src/config');
-const { createRouter } = require('./src/http');
+const { createRouter, HttpError } = require('./src/http');
 const { openDb } = require('./src/db');
 const { createSessions, parseCookie } = require('./src/session');
 const { createAuth } = require('./src/auth');
@@ -16,6 +16,7 @@ const { createAdmin, adminGuard } = require('./src/admin');
 
 // Returns an unbound HTTP server. An injected database remains caller-owned.
 function createApp(config, deps = {}) {
+  if (config.tunnelMode && !config.googleClientId && config.adminEmails.length) throw new HttpError(500,'tunnel_needs_google_for_admin');
   const db = deps.db || openDb(config.dbPath);
   const router = deps.router || createRouter();
   const sessions = deps.sessions || createSessions(db, { now: deps.now });
@@ -34,7 +35,7 @@ function createApp(config, deps = {}) {
     await (deps.deleteAccount || userdata.deleteAccount)(userId);
     comments.forget(userId);
   }
-  registerAuthRoutes(router, { db, sessions, auth, deleteAccount });
+  registerAuthRoutes(router, { db, sessions, auth, deleteAccount, secureCookie: req => config.tunnelMode && req.headers['x-forwarded-proto']==='https' });
   registerUserDataRoutes(router, { userdata });
   registerFeedRoutes(router, { config, collector, collection, feed });
   const admin = createAdmin({ db, collector:{refresh:collection.refresh}, config, now: deps.now });
@@ -45,7 +46,8 @@ function createApp(config, deps = {}) {
     const row = db.prepare('SELECT id,email,google_sub FROM users WHERE id=?').get(session.userId);
     return row ? { id: row.id, email: row.email, isAdmin: auth.isAdminEmail(row.email) && (!config.googleClientId || row.google_sub !== null) } : null;
   }
-  const server = http.createServer((req, res) => router.handle(req, res, { webDir: config.webDir, resolveUser, guardAdmin: adminGuard }));
+  const server = http.createServer((req, res) => router.handle(req, res, { webDir: config.webDir, resolveUser, guardAdmin: adminGuard, tunnelMode: config.tunnelMode }));
+  if (config.tunnelMode) server.once('listening',()=>console.warn('시험용 로그인이 외부에 열려 있어요. 아는 사람에게만 주소를 알려 주세요.'));
   server.db = db;
   server.router = router;
   server.collector = collector;

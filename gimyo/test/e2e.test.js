@@ -267,7 +267,7 @@ test('e2e: Google login, live collection, personal data, picks, auto-hide, admin
 test('e2e guard boundary: actual non-loopback socket overrides spoofed loopback and proxy headers', () => {
   const ctx = {
     user: { id: 1, isAdmin: true }, remoteAddress: '127.0.0.1',
-    req: { socket: { remoteAddress: '203.0.113.24' }, get headers() { throw new Error('proxy headers must not be read'); } },
+    req: { socket: { remoteAddress: '203.0.113.24' }, headers: { 'x-forwarded-for': '127.0.0.1' } },
   };
   assert.throws(() => adminGuard(ctx), error => error.status === 403 && error.code === 'admin_only');
 });

@@ -2,6 +2,7 @@ const { readFile, realpath, stat } = require('node:fs/promises');
 const path = require('node:path');
 
 const messages = {
+  tunnel_needs_google_for_admin: '터널에서 운영자를 설정하려면 구글 로그인 설정이 필요합니다.',
   bad_offset: '시작 위치는 0부터 10000까지의 정수로 지정해 주세요.',
   seed_required: '이어서 불러오려면 무작위 순서 식별자가 필요합니다.',
   bad_video_id: '영상 ID 형식이 올바르지 않습니다.',
@@ -27,13 +28,21 @@ const messages = {
 class HttpError extends Error {
   constructor(status, code) { super(messages[code]); this.status = status; this.code = code; }
 }
-function hostGuard(req) {
-  if (!/^(localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(req.headers.host || '')) throw new HttpError(403, 'bad_host');
+const tunnelHost = /^[a-z0-9-]+\.trycloudflare\.com$/;
+const proxyHeaders = new Set(['cf-connecting-ip','cf-ray','x-forwarded-for','x-forwarded-host','forwarded']);
+function isProxied(req) {
+  if (Object.keys(req?.headers || {}).some(name=>proxyHeaders.has(name.toLowerCase()))) return true;
+  return (req?.rawHeaders || []).some((name,index)=>index%2===0 && proxyHeaders.has(name.toLowerCase()));
 }
-function csrfGuard(req) {
+function hostGuard(req, { tunnelMode = false } = {}) {
+  const host=req.headers.host || '';
+  if (!/^(localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(host) && !(tunnelMode && tunnelHost.test(host))) throw new HttpError(403, 'bad_host');
+}
+function csrfGuard(req, { tunnelMode = false } = {}) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return;
   const origin = req.headers.origin;
-  if (req.headers['x-gimyo'] !== '1' || (origin !== undefined && origin !== `http://${req.headers.host}`)) throw new HttpError(403, 'csrf');
+  const tunnelOrigin=tunnelMode && tunnelHost.test(req.headers.host || '') && origin===`https://${req.headers.host}`;
+  if (req.headers['x-gimyo'] !== '1' || (origin !== undefined && origin !== `http://${req.headers.host}` && !tunnelOrigin)) throw new HttpError(403, 'csrf');
 }
 function securityHeaders(res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -94,10 +103,10 @@ function createRouter() {
   const routes = [];
   return {
     add(method, pattern, handler) { routes.push({ method: method.toUpperCase(), parts: pattern.split('/'), handler }); },
-    async handle(req, res, { webDir, resolveUser, guardAdmin } = {}) {
+    async handle(req, res, { webDir, resolveUser, guardAdmin, tunnelMode = false } = {}) {
       securityHeaders(res);
       try {
-        hostGuard(req); csrfGuard(req);
+        hostGuard(req,{tunnelMode}); csrfGuard(req,{tunnelMode});
         // Inspect the raw target before URL normalization can erase traversal.
         let pathname, parts;
         try {
@@ -112,6 +121,7 @@ function createRouter() {
         const query = new URLSearchParams(req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '');
         const user = resolveUser ? await resolveUser(req) : null;
         const protectAdmin = () => {
+          if (isProxied(req)) throw new HttpError(403,'admin_only');
           if (!guardAdmin) throw new HttpError(user ? 403 : 401,user ? 'admin_only' : 'login_required');
           guardAdmin({req,res,user,remoteAddress:req.socket.remoteAddress});
         };
@@ -140,4 +150,4 @@ function createRouter() {
     },
   };
 }
-module.exports = { createRouter, hostGuard, csrfGuard, securityHeaders, HttpError };
+module.exports = { createRouter, hostGuard, csrfGuard, securityHeaders, HttpError, isProxied };

@@ -437,6 +437,23 @@
     }
 
     var excludeHardTags = Boolean(options && options.hardMode === false);
+    var preferRaw = options && typeof options.preferTag === 'string' ? stripTagPrefix(options.preferTag) : '';
+    var preferCompact = preferRaw ? compactKey(preferRaw) : '';
+    var preferLabel = '';
+    if (preferCompact && !(excludeHardTags && isHardTagText(preferRaw))) {
+      for (var p = 0; p < video.tags.length; p += 1) {
+        var rawPreferClean = stripTagPrefix(video.tags[p]);
+        var rawPreferCompact = compactKey(rawPreferClean);
+        if (!rawPreferClean || !rawPreferCompact || rawPreferCompact !== preferCompact) {
+          continue;
+        }
+        if (excludeHardTags && isHardTagText(rawPreferClean)) {
+          continue;
+        }
+        preferLabel = formatLabel(rawPreferClean);
+        break;
+      }
+    }
     var title = String(video.title || '');
     var channelName = String(video.channelName || video.channel || '');
     var channelHandle = typeof video.channelHandle === 'string' ? video.channelHandle : '';
@@ -634,6 +651,16 @@
     }
     for (var k = 0; k < selectedSubjects.length; k += 1) {
       result.push(selectedSubjects[k].label);
+    }
+    if (preferLabel) {
+      var preferredResult = [preferLabel];
+      for (var r = 0; r < result.length && preferredResult.length < 3; r += 1) {
+        if (compactKey(result[r]) === preferCompact) {
+          continue;
+        }
+        preferredResult.push(result[r]);
+      }
+      return preferredResult;
     }
     return result;
   }

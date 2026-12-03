@@ -27,14 +27,14 @@ function privateKeys(value) {
   if(!value || typeof value!=='object') return;
   for(const [key,child] of Object.entries(value)){assert.ok(!['user_id','email','author'].includes(key));privateKeys(child);}
 }
-test('guard requires login, admin and actual loopback without reading proxy headers',()=>{
+test('guard requires login, admin and actual loopback and rejects proxy headers',()=>{
   assert.throws(()=>adminGuard({remoteAddress:'127.0.0.1',user:null}),e=>e.status===401 && e.code==='login_required');
   assert.throws(()=>adminGuard({remoteAddress:'127.0.0.1',user:{isAdmin:false}}),e=>e.status===403 && e.code==='admin_only');
   for(const remoteAddress of ['127.0.0.1','::1','::ffff:127.0.0.1']) assert.doesNotThrow(()=>adminGuard({remoteAddress,user:{isAdmin:true}}));
   assert.throws(()=>adminGuard({remoteAddress:'203.0.113.5',user:{isAdmin:true},req:{headers:{'x-forwarded-for':'127.0.0.1'}}}),e=>e.status===403);
   assert.throws(()=>adminGuard({remoteAddress:'127.0.0.1',user:{isAdmin:true},req:{socket:{remoteAddress:'203.0.113.5'},headers:{'x-forwarded-for':'127.0.0.1'}}}),e=>e.status===403);
-  const req={socket:{remoteAddress:'127.0.0.1'},get headers(){throw new Error('proxy headers must not be read');}};
-  assert.doesNotThrow(()=>adminGuard({req,user:{isAdmin:true}}));
+  const req={socket:{remoteAddress:'127.0.0.1'},headers:{'x-forwarded-for':''}};
+  assert.throws(()=>adminGuard({req,user:{isAdmin:true}}),e=>e.code==='admin_only');
 });
 test('reports group by comment, sort by count and contain no identities',t=>{
   const {admin}=setup(t);const rows=admin.reports('open');assert.equal(rows.length,2);

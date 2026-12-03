@@ -301,9 +301,13 @@
     return false;
   }
 
-  function selectCardTagsForVideo(video) {
+  function selectCardTagsForVideo(video, options) {
     if (TAG_SELECTOR && typeof TAG_SELECTOR.selectCardTags === 'function') {
-      return TAG_SELECTOR.selectCardTags(video, { hardMode: Boolean(uiState.hardMode) });
+      var opts = { hardMode: Boolean(uiState.hardMode) };
+      if (options && typeof options.preferTag === 'string' && options.preferTag) {
+        opts.preferTag = options.preferTag;
+      }
+      return TAG_SELECTOR.selectCardTags(video, opts);
     }
     return [];
   }
@@ -414,7 +418,6 @@
     detailPlayerPlaceholder: document.getElementById('detail-player-placeholder'),
     detailPlaceholderLabel: document.getElementById('detail-placeholder-label'),
     detailYtHost: document.getElementById('detail-yt-host'),
-    detailSelectedTime: document.getElementById('detail-selected-time'),
     autoplayNextToggle: document.getElementById('autoplay-next-toggle'),
     detailPlaybackNotice: document.getElementById('detail-playback-notice'),
     detailTitle: document.getElementById('detail-title'),
@@ -2989,7 +2992,7 @@
 
     var miniTags = document.createElement('div');
     miniTags.className = 'mini-tags';
-    selectCardTagsForVideo(video).forEach(function (t) {
+    selectCardTagsForVideo(video, { preferTag: uiState.activeTag }).forEach(function (t) {
       var span = document.createElement('span');
       span.className = 'mini-tag';
       span.textContent = t;
@@ -3256,7 +3259,6 @@
 
   function updateDetailSelectedTime(video, timeStr, seekPlayer) {
     uiState.detailTime = timeStr || '00:00';
-    els.detailSelectedTime.textContent = '선택한 시각: ' + uiState.detailTime;
     if (video) {
       els.detailYouTubeLink.href = buildYouTubeUrl(video, uiState.detailTime);
       if (seekPlayer && getYouTubeVideoId(video) && ytPlayer && typeof ytPlayer.seekTo === 'function') {
@@ -3526,7 +3528,6 @@
       destroyYouTubePlayer();
       els.detailPlaceholderLabel.textContent = '재생할 수 없는 영상';
       setPlaybackNotice('재생할 수 없는 영상이에요. 내 보관함에서 직접 빼 주세요.');
-      els.detailSelectedTime.textContent = '선택한 시각: 00:00';
       els.detailYouTubeLink.classList.add('is-hidden');
       els.detailTitle.textContent = '재생할 수 없는 영상';
       els.detailChannel.textContent = '영상 ID: ' + videoId;
@@ -3540,7 +3541,6 @@
       destroyYouTubePlayer();
       els.detailPlaceholderLabel.textContent = '영상 정보를 불러오는 중이에요...';
       setPlaybackNotice('');
-      els.detailSelectedTime.textContent = '선택한 시각: ' + uiState.detailTime;
       els.detailYouTubeLink.classList.add('is-hidden');
       els.detailTitle.textContent = '불러오는 중...';
       els.detailChannel.textContent = '';

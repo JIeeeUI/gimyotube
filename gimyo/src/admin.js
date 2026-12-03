@@ -1,6 +1,7 @@
-const { HttpError } = require('./http');
+const { HttpError, isProxied } = require('./http');
 
 function adminGuard(ctx) {
+  if (isProxied(ctx.req)) throw new HttpError(403,'admin_only');
   if (!ctx.user) throw new HttpError(401,'login_required');
   const address = ctx.req?.socket ? ctx.req.socket.remoteAddress : ctx.remoteAddress;
   if (ctx.user.isAdmin !== true || !['127.0.0.1','::1','::ffff:127.0.0.1'].includes(address)) throw new HttpError(403,'admin_only');
