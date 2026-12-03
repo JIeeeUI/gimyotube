@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>기묘튜브</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="api.js"></script>
+  <script defer src="tag-selector.js"></script>
+  <script defer src="feed-pager.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-header">
+      <div class="header-inner">
+        <button type="button" id="brand-home-btn" class="brand-btn" aria-label="기묘튜브 홈으로 이동">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-title">기묘튜브</span>
+        </button>
+
+        <button type="button" id="open-mypage-btn" class="icon-nav-btn" aria-label="내 페이지" title="내 페이지">
+          <svg class="person-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4"></circle>
+            <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- 홈 -->
+      <section id="view-home" class="view-section" aria-label="홈">
+        <section class="hard-mode-bar" aria-label="하드 모드 설정">
+          <div class="hard-mode-copy">
+            <span id="hard-mode-label" class="hard-mode-label">하드 모드</span>
+            <p id="hard-mode-desc" class="hard-mode-desc">사건·실화 위주로 보여요. 귀신·공포 영상은 숨겨요.</p>
+          </div>
+          <button
+            type="button"
+            id="hard-mode-switch"
+            class="hard-mode-switch"
+            role="switch"
+            aria-checked="false"
+            aria-labelledby="hard-mode-label"
+            aria-describedby="hard-mode-desc"
+          >
+            <span class="hard-mode-track" aria-hidden="true">
+              <span class="hard-mode-thumb"></span>
+            </span>
+            <span id="hard-mode-state-text" class="hard-mode-state-text">꺼짐</span>
+          </button>
+        </section>
+
+        <section class="tag-section" aria-label="태그 필터">
+          <div id="tag-list" class="tag-list"></div>
+          <div id="active-tag-bar" class="active-tag-bar is-hidden">
+            <span id="active-tag-label" class="active-tag-label"></span>
+            <button type="button" id="clear-tag-btn" class="text-action-btn">해제</button>
+          </div>
+        </section>
+
+        <section class="today-section" aria-label="오늘, 당신의 픽">
+          <div class="section-head today-section-head">
+            <div class="today-head-copy">
+              <h2 class="section-title">오늘, 당신의 픽</h2>
+              <p class="section-note">기묘튜브 자체 집계(YouTube 수치 아님)</p>
+            </div>
+            <button
+              type="button"
+              id="toggle-today-pick-btn"
+              class="collapse-toggle-btn"
+              aria-expanded="true"
+              aria-controls="today-pick-body"
+            >접기</button>
+          </div>
+          <div id="today-pick-body" class="today-pick-body">
+            <p id="today-anon-note" class="section-note today-anon-note is-hidden">오늘의 픽은 로그인한 뒤에 고를 수 있어요.</p>
+            <div id="today-pair-grid" class="today-pair-grid"></div>
+          </div>
+        </section>
+
+        <section class="feed-section" aria-label="내 채널 영상">
+          <div class="section-head">
+            <h2 id="feed-heading" class="section-title">내 채널 영상</h2>
+            <span id="feed-mode-badge" class="sample-mini-badge is-hidden">샘플 데이터</span>
+          </div>
+          <p id="feed-curation-note" class="section-note feed-curation-note">일상·일반 게임 영상이 올라올 수 있어요. 관리자에게 제보해 주시면 해당 영상을 제외해 드려요.</p>
+          <p id="feed-status-notice" class="playback-notice is-hidden" role="status" aria-live="polite"></p>
+          <div id="home-video-list" class="video-grid"></div>
+          <div id="feed-load-more-sentinel" class="feed-load-more-sentinel" aria-hidden="true"></div>
+          <div id="feed-load-more-status" class="feed-load-more-status is-hidden" role="status" aria-live="polite"></div>
+        </section>
+      </section>
+
+      <!-- 영상 상세 -->
+      <section id="view-detail" class="view-section is-hidden" aria-label="영상 상세">
+        <div class="detail-topbar">
+          <button type="button" id="detail-back-btn" class="secondary-btn">목록으로</button>
+          <div class="detail-topbar-actions">
+            <button type="button" id="detail-bookmark-btn" class="bookmark-btn" aria-pressed="false">
+              <svg class="bookmark-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+              </svg>
+              <span id="detail-bookmark-label">보관함에 담기</span>
+            </button>
+            <a
+              id="detail-youtube-link"
+              class="youtube-link-btn"
+              href="https://www.youtube.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >유튜브에서 보기</a>
+            <button type="button" id="detail-next-btn" class="accent-btn is-hidden">다음 영상</button>
+          </div>
+        </div>
+
+        <div id="detail-error-box" class="error-state is-hidden" role="alert">
+          <p id="detail-error-message" class="error-state-text"></p>
+          <button type="button" id="detail-retry-btn" class="secondary-btn">다시 시도</button>
+        </div>
+
+        <div id="detail-layout" class="detail-layout">
+          <aside class="detail-sidebar" aria-label="영상 목록">
+            <div class="collapsible-head">
+              <h3 id="sidebar-heading" class="sidebar-title">영상 목록 (0개)</h3>
+              <button
+                type="button"
+                id="toggle-sidebar-btn"
+                class="collapse-toggle-btn"
+                aria-expanded="true"
+                aria-controls="detail-sidebar-list"
+              >접기</button>
+            </div>
+            <div id="detail-sidebar-list" class="sidebar-list"></div>
+          </aside>
+
+          <div class="detail-main">
+            <div id="detail-player-stage" class="player-stage" role="region" aria-label="영상 재생 영역">
+              <div id="detail-player-placeholder" class="player-placeholder">
+                <div id="detail-placeholder-label" class="player-placeholder-label">영상 재생 영역 자리표시</div>
+              </div>
+              <div id="detail-yt-host" class="yt-player-host is-hidden"></div>
+            </div>
+
+            <div class="player-status-bar">
+              <span id="detail-selected-time" class="player-time-chip">선택한 시각: 00:00</span>
+              <label class="autoplay-toggle-label" for="autoplay-next-toggle">
+                <input type="checkbox" id="autoplay-next-toggle" checked>
+                <span>자동으로 다음 영상 재생</span>
+              </label>
+            </div>
+            <p id="detail-playback-notice" class="playback-notice is-hidden" role="status" aria-live="polite"></p>
+
+            <div class="detail-meta">
+              <h2 id="detail-title" class="detail-title"></h2>
+              <div class="detail-submeta">
+                <span id="detail-channel"></span>
+                <span aria-hidden="true">·</span>
+                <span id="detail-duration"></span>
+              </div>
+              <div id="detail-tags" class="detail-tags"></div>
+            </div>
+
+            <section id="detail-comments-section" class="detail-comments-section" aria-label="댓글 속 시각">
+              <div class="comments-header">
+                <h3 class="section-subtitle">댓글 속 시각</h3>
+                <div class="experiment-box">
+                  <span class="experiment-tag">실험</span>
+                  <div class="segmented-switch" role="group" aria-label="댓글 표시 방식 전환">
+                    <button type="button" id="mode-links-btn" class="switch-btn is-active" data-mode="links">시간 링크만</button>
+                    <button type="button" id="mode-buckets-btn" class="switch-btn" data-mode="buckets">구간 묶어 보기(내 컴퓨터 실험용)</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="detail-timeline-panel" class="timeline-panel is-hidden" aria-label="댓글 속 시각 타임라인">
+                <div class="timeline-head">
+                  <span class="timeline-title">댓글 속 시각 타임라인 (분 단위 언급 수)</span>
+                </div>
+                <div id="detail-timeline-bars" class="timeline-bars"></div>
+                <div class="timeline-axis">
+                  <span>00:00</span>
+                  <span id="detail-timeline-end"></span>
+                </div>
+                <div id="detail-buckets-grid" class="buckets-grid"></div>
+              </div>
+
+              <div class="comments-list-card">
+                <div class="collapsible-head">
+                  <h4 id="comments-list-heading" class="collapsible-title">댓글 시간 링크 목록 (0개)</h4>
+                  <button
+                    type="button"
+                    id="toggle-comments-btn"
+                    class="collapse-toggle-btn"
+                    aria-expanded="true"
+                    aria-controls="detail-comments-body"
+                  >접기</button>
+                </div>
+                <p id="detail-no-timestamp-note" class="no-timestamp-note is-hidden">시각이 있는 댓글이 없어요</p>
+                <div id="detail-comments-body" class="detail-comments-body"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- 내 페이지 (내 정보 / 내 보관함 / 내 채널 관리) -->
+      <section id="view-mypage" class="view-section is-hidden" aria-label="내 페이지">
+        <div class="detail-topbar">
+          <h2 class="section-title">내 페이지</h2>
+          <button type="button" id="mypage-back-btn" class="secondary-btn">홈으로</button>
+        </div>
+
+        <div id="mypage-tablist" class="mypage-tablist" role="tablist" aria-label="내 페이지 메뉴">
+          <button
+            type="button"
+            id="tab-mypage-info"
+            class="mypage-tab-btn is-active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-mypage-info"
+            tabindex="0"
+            data-mypage-tab="info"
+          >내 정보</button>
+          <button
+            type="button"
+            id="tab-mypage-bookmarks"
+            class="mypage-tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-mypage-bookmarks"
+            tabindex="-1"
+            data-mypage-tab="bookmarks"
+          >내 보관함</button>
+          <button
+            type="button"
+            id="tab-mypage-channels"
+            class="mypage-tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-mypage-channels"
+            tabindex="-1"
+            data-mypage-tab="channels"
+          >내 채널 관리</button>
+        </div>
+
+        <div id="mypage-panels" class="mypage-panels">
+          <!-- 탭 1: 내 정보 (구글 계정 로그인 / 시험용 이메일 로그인 / 미설정 안내) -->
+          <section
+            id="panel-mypage-info"
+            class="mypage-panel"
+            role="tabpanel"
+            aria-labelledby="tab-mypage-info"
+          >
+            <div id="info-logged-out-view" class="settings-card auth-card">
+              <p class="auth-lead">내 보관함과 내 채널 관리는 로그인한 뒤에 쓸 수 있어요.</p>
+              <p class="tip-banner">로그인하면 북마크와 채널 설정이 유지돼요</p>
+
+              <div id="google-signin-section" class="auth-method-section is-hidden">
+                <div id="google-gsi-btn" class="google-gsi-slot"></div>
+                <p class="section-note">구글 계정으로만 로그인해서 비밀번호를 따로 저장하지 않아요</p>
+              </div>
+
+              <div id="dev-login-section" class="auth-method-section dev-login-section is-hidden">
+                <p class="dev-login-title">[시험용] 이메일로 로그인</p>
+                <p class="section-note">실제 인증이 아니에요. 로컬 시험용으로만 동작해요.</p>
+                <form id="dev-login-form" class="channel-form">
+                  <input
+                    type="email"
+                    id="dev-login-email"
+                    class="text-input"
+                    placeholder="이메일 주소 입력 (예: test@example.com)"
+                    autocomplete="email"
+                    aria-label="시험용 로그인 이메일"
+                  >
+                  <button type="submit" id="dev-login-submit" class="accent-btn">로그인</button>
+                </form>
+              </div>
+
+              <div id="auth-unconfigured-section" class="auth-method-section is-hidden">
+                <p class="section-note">구글 로그인이 아직 설정되지 않았어요</p>
+              </div>
+
+              <p id="auth-notice" class="feedback-msg is-hidden" role="status" aria-live="polite"></p>
+            </div>
+
+            <div id="info-logged-in-view" class="settings-card auth-card is-hidden">
+              <div class="demo-login-header">
+                <h3 class="settings-heading">로그인됨</h3>
+                <span id="auth-mode-badge" class="demo-badge is-hidden">실제 인증 아님(시험용)</span>
+              </div>
+              <p id="auth-user-email" class="auth-user-email"></p>
+              <p class="tip-banner">로그인하면 북마크와 채널 설정이 유지돼요</p>
+              <div id="auth-logged-in-actions" class="auth-logged-in-actions">
+                <button type="button" id="logout-btn" class="secondary-btn">로그아웃</button>
+              </div>
+              <div class="withdraw-block">
+                <button type="button" id="withdraw-btn" class="danger-outline-btn">탈퇴하기</button>
+                <p class="section-note">내 북마크·채널 설정·픽·댓글·추천·신고·로그인 기록이 모두 지워져요</p>
+              </div>
+              <div id="withdraw-confirm-box" class="reset-confirm-box is-hidden">
+                <p class="reset-confirm-text">탈퇴하면 내 모든 기록이 삭제되고 되돌릴 수 없어요. 정말 탈퇴할까요?</p>
+                <div class="reset-confirm-actions">
+                  <button type="button" id="withdraw-confirm-yes" class="amber-btn">탈퇴 확인</button>
+                  <button type="button" id="withdraw-confirm-no" class="secondary-btn">취소</button>
+                </div>
+              </div>
+              <p id="auth-logged-in-notice" class="feedback-msg is-hidden" role="status" aria-live="polite"></p>
+            </div>
+          </section>
+
+          <!-- 탭 2: 내 보관함 -->
+          <section
+            id="panel-mypage-bookmarks"
+            class="mypage-panel is-hidden"
+            role="tabpanel"
+            aria-labelledby="tab-mypage-bookmarks"
+          >
+            <div id="bookmarks-locked-view" class="locked-panel is-hidden">
+              <p class="locked-title">로그인이 필요해요</p>
+              <p class="section-note">내 보관함은 로그인한 뒤에 쓸 수 있어요.</p>
+              <button type="button" id="bookmarks-go-info-btn" class="accent-btn">내 정보로 가기</button>
+            </div>
+
+            <div id="bookmarks-unlocked-view" class="mypage-unlocked">
+              <div class="bookmarks-toolbar">
+                <h3 id="bookmarks-heading" class="settings-heading">내 보관함 (0개)</h3>
+                <button type="button" id="play-bookmarks-start-btn" class="accent-btn" disabled>처음부터 재생</button>
+              </div>
+              <div id="bookmarks-list" class="bookmarks-list"></div>
+            </div>
+          </section>
+
+          <!-- 탭 3: 내 채널 관리 -->
+          <section
+            id="panel-mypage-channels"
+            class="mypage-panel is-hidden"
+            role="tabpanel"
+            aria-labelledby="tab-mypage-channels"
+          >
+            <div id="channels-locked-view" class="locked-panel is-hidden">
+              <p class="locked-title">로그인이 필요해요</p>
+              <p class="section-note">내 채널 관리는 로그인한 뒤에 쓸 수 있어요.</p>
+              <button type="button" id="channels-go-info-btn" class="accent-btn">내 정보로 가기</button>
+            </div>
+
+            <div id="channels-unlocked-view" class="mypage-unlocked">
+              <p class="tip-banner">TIP: 내 채널에 있는 채널을 차단하면 내 채널에서 빠져요.</p>
+              <p id="channel-feedback" class="feedback-msg is-hidden" role="status" aria-live="polite"></p>
+
+              <div class="settings-grid">
+                <section class="settings-card" aria-label="내 채널">
+                  <h3 class="settings-heading">내 채널</h3>
+                  <form id="add-my-channel-form" class="channel-form">
+                    <input
+                      type="text"
+                      id="my-channel-input"
+                      class="text-input"
+                      placeholder="채널 이름(또는 주소) 입력"
+                      autocomplete="off"
+                      aria-label="내 채널 이름 또는 주소"
+                    >
+                    <button type="submit" class="accent-btn">추가</button>
+                  </form>
+                  <ul id="my-channels-list" class="channel-list"></ul>
+                </section>
+
+                <section class="settings-card" aria-label="차단한 채널">
+                  <h3 class="settings-heading">차단한 채널</h3>
+                  <form id="add-blocked-channel-form" class="channel-form">
+                    <input
+                      type="text"
+                      id="blocked-channel-input"
+                      class="text-input"
+                      placeholder="채널 이름 입력"
+                      autocomplete="off"
+                      aria-label="차단할 채널 이름"
+                    >
+                    <button type="submit" class="amber-outline-btn">숨기기</button>
+                  </form>
+                  <ul id="blocked-channels-list" class="channel-list"></ul>
+                </section>
+              </div>
+
+              <section class="reset-section" aria-label="채널 설정 초기화">
+                <button type="button" id="reset-state-btn" class="reset-btn">처음 상태로 되돌리기</button>
+                <div id="reset-confirm-box" class="reset-confirm-box is-hidden">
+                  <p class="reset-confirm-text">저장된 채널 설정(내 채널·차단한 채널)만 처음 상태로 되돌립니다. 북마크와 오늘의 픽은 유지돼요.</p>
+                  <div class="reset-confirm-actions">
+                    <button type="button" id="reset-confirm-yes" class="amber-btn">되돌리기 확인</button>
+                    <button type="button" id="reset-confirm-no" class="secondary-btn">취소</button>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p id="app-footer-note">로컬 서버에 연결하고 있어요.</p>
+    </footer>
+  </div>
+
+  <!-- 맨 위로 버튼 (홈·상세·내 페이지 공용 1개) -->
+  <button
+    type="button"
+    id="scroll-top-btn"
+    class="scroll-top-btn is-hidden"
+    aria-label="맨 위로"
+    title="맨 위로"
+    hidden
+  >
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 19V5"></path>
+      <path d="M5 12l7-7 7 7"></path>
+    </svg>
+  </button>
+
+  <!-- 하단 알림 토스트 (숨기기 되돌리기 / 비로그인 잠금 안내 공용) -->
+  <div id="hide-toast" class="hide-toast is-hidden" role="status" aria-live="polite">
+    <span id="hide-toast-message" class="hide-toast-message"></span>
+    <button type="button" id="hide-toast-undo" class="hide-toast-undo">되돌리기</button>
+  </div>
+</body>
+</html>

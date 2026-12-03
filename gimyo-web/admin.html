@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>기묘튜브 · 운영자</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="admin.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-header">
+      <div class="header-inner">
+        <div class="admin-brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-title">기묘튜브 · 운영자</span>
+        </div>
+
+        <div class="admin-header-actions">
+          <span id="admin-actor-email" class="admin-actor-email is-hidden"></span>
+          <button type="button" id="admin-refresh-btn" class="accent-btn is-hidden">영상 지금 수집</button>
+          <a href="/" class="secondary-btn admin-home-link">일반 화면</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <section id="admin-denied-view" class="admin-denied-view is-hidden" role="alert" aria-label="접근 안내">
+        <div class="locked-panel admin-denied-card">
+          <h1 id="admin-denied-title" class="locked-title"></h1>
+          <p id="admin-denied-detail" class="section-note"></p>
+          <a href="/" class="accent-btn admin-home-link">홈으로 이동</a>
+        </div>
+      </section>
+
+      <section id="admin-loading-view" class="empty-state" aria-live="polite">
+        운영자 권한을 확인하는 중이에요...
+      </section>
+
+      <section id="admin-workspace" class="view-section is-hidden" aria-label="운영자 도구">
+        <p id="admin-status-msg" class="feedback-msg is-hidden" role="status" aria-live="polite"></p>
+
+        <div id="admin-tablist" class="mypage-tablist admin-tablist" role="tablist" aria-label="운영자 메뉴">
+          <button
+            type="button"
+            id="tab-admin-reports"
+            class="mypage-tab-btn is-active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-admin-reports"
+            tabindex="0"
+            data-admin-tab="reports"
+          >신고된 댓글</button>
+          <button
+            type="button"
+            id="tab-admin-hidden"
+            class="mypage-tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-admin-hidden"
+            tabindex="-1"
+            data-admin-tab="hidden"
+          >숨긴 댓글</button>
+          <button
+            type="button"
+            id="tab-admin-hidden-videos"
+            class="mypage-tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-admin-hidden-videos"
+            tabindex="-1"
+            data-admin-tab="hidden-videos"
+          >숨긴 영상</button>
+          <button
+            type="button"
+            id="tab-admin-audit"
+            class="mypage-tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-admin-audit"
+            tabindex="-1"
+            data-admin-tab="audit"
+          >운영 기록</button>
+        </div>
+
+        <section
+          id="panel-admin-reports"
+          class="admin-panel"
+          role="tabpanel"
+          aria-labelledby="tab-admin-reports"
+        >
+          <div class="admin-panel-toolbar">
+            <h2 id="admin-reports-heading" class="section-title">신고된 댓글</h2>
+            <button type="button" id="admin-reload-reports-btn" class="secondary-btn">새로고침</button>
+          </div>
+          <div id="admin-reports-list" class="admin-card-list"></div>
+        </section>
+
+        <section
+          id="panel-admin-hidden"
+          class="admin-panel is-hidden"
+          role="tabpanel"
+          aria-labelledby="tab-admin-hidden"
+        >
+          <div class="admin-panel-toolbar">
+            <h2 id="admin-hidden-heading" class="section-title">숨긴 댓글</h2>
+            <button type="button" id="admin-reload-hidden-btn" class="secondary-btn">새로고침</button>
+          </div>
+          <div id="admin-hidden-list" class="admin-card-list"></div>
+        </section>
+
+        <section
+          id="panel-admin-hidden-videos"
+          class="admin-panel is-hidden"
+          role="tabpanel"
+          aria-labelledby="tab-admin-hidden-videos"
+        >
+          <div class="admin-panel-toolbar">
+            <h2 id="admin-hidden-videos-heading" class="section-title">숨긴 영상</h2>
+            <button type="button" id="admin-reload-hidden-videos-btn" class="secondary-btn">새로고침</button>
+          </div>
+          <div id="admin-hidden-videos-list" class="admin-card-list"></div>
+        </section>
+
+        <section
+          id="panel-admin-audit"
+          class="admin-panel is-hidden"
+          role="tabpanel"
+          aria-labelledby="tab-admin-audit"
+        >
+          <div class="admin-panel-toolbar">
+            <h2 id="admin-audit-heading" class="section-title">운영 기록</h2>
+            <button type="button" id="admin-reload-audit-btn" class="secondary-btn">새로고침</button>
+          </div>
+          <div id="admin-audit-list" class="admin-audit-list"></div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>로컬 운영자 전용 화면입니다. 숨김과 복원만 제공하며 영구 삭제 기능은 없습니다.</p>
+    </footer>
+  </div>
+</body>
+</html>

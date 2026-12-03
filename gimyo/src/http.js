@@ -1,0 +1,143 @@
+const { readFile, realpath, stat } = require('node:fs/promises');
+const path = require('node:path');
+
+const messages = {
+  bad_offset: '시작 위치는 0부터 10000까지의 정수로 지정해 주세요.',
+  seed_required: '이어서 불러오려면 무작위 순서 식별자가 필요합니다.',
+  bad_video_id: '영상 ID 형식이 올바르지 않습니다.',
+  bad_hard: '하드 모드는 0 또는 1로 지정해 주세요.',
+  bad_seed: '무작위 순서 식별자 형식이 올바르지 않습니다.',
+  bad_host: '허용되지 않은 서버 주소입니다.', csrf: '허용되지 않은 요청입니다.',
+  too_large: '요청 본문이 너무 큽니다.', bad_json: 'JSON 본문이 올바르지 않습니다.',
+  bad_content_type: 'JSON 형식으로 보내 주세요.', not_found: '요청한 내용을 찾을 수 없습니다.',
+  internal: '서버에서 오류가 발생했습니다.',
+  bad_token: '로그인 정보를 확인할 수 없습니다.', google_disabled: '구글 로그인이 설정되지 않았습니다.',
+  dev_disabled: '시험용 로그인이 비활성화되어 있습니다.', bad_email: '이메일 형식을 확인해 주세요.',
+  login_required: '로그인이 필요합니다.', confirmation_required: '탈퇴 확인이 필요합니다.',
+  admin_needs_google: '운영자는 구글 로그인을 사용해 주세요.',
+  bad_id: '영상 ID 형식이 올바르지 않습니다.',
+  bad_order: '현재 북마크 전체를 중복 없이 보내 주세요.', bad_channel: '채널 이름이나 주소를 입력해 주세요.',
+  channel_not_found: '채널을 찾을 수 없습니다.',
+  not_candidate: '오늘의 후보 영상이 아닙니다.', already_picked: '오늘은 이미 선택했습니다.',
+  bad_text: '댓글은 링크 없이 1자부터 200자까지 입력해 주세요.', rate_limited: '댓글은 1분에 5개까지 작성할 수 있습니다.',
+  already_recommended: '이미 추천한 댓글입니다.', bad_reason: '신고 사유는 100자 이내로 입력해 주세요.',
+  admin_only: '운영자만 접근할 수 있습니다.', bad_status: '신고 조회 상태를 확인해 주세요.',
+  youtube_not_connected: '실제 유튜브 연결이 설정되지 않았습니다.', youtube_refresh_failed: '유튜브 자료를 수집하지 못했습니다.',
+};
+class HttpError extends Error {
+  constructor(status, code) { super(messages[code]); this.status = status; this.code = code; }
+}
+function hostGuard(req) {
+  if (!/^(localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(req.headers.host || '')) throw new HttpError(403, 'bad_host');
+}
+function csrfGuard(req) {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return;
+  const origin = req.headers.origin;
+  if (req.headers['x-gimyo'] !== '1' || (origin !== undefined && origin !== `http://${req.headers.host}`)) throw new HttpError(403, 'csrf');
+}
+function securityHeaders(res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://accounts.google.com; frame-src https://www.youtube.com https://accounts.google.com; img-src 'self' data: https://i.ytimg.com; connect-src 'self'; style-src 'self' 'unsafe-inline'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+}
+function json(res, status, obj) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.end(JSON.stringify(obj));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    const fail = err => { reject(err); req.resume(); };
+    if (Number(req.headers['content-length']) > 16384) { fail(new HttpError(413, 'too_large')); return; }
+    req.on('error', reject);
+    req.on('aborted', () => reject(new HttpError(400, 'bad_json')));
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > 16384) { chunks.length = 0; reject(new HttpError(413, 'too_large')); }
+      else chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (size > 16384) return;
+      if (!size) { resolve(null); return; }
+      if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') { reject(new HttpError(415, 'bad_content_type')); return; }
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
+      catch { reject(new HttpError(400, 'bad_json')); }
+    });
+  });
+}
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webp': 'image/webp' };
+function adminAsset(pathname) {
+  const canonical = path.posix.normalize(pathname.replaceAll('\\','/')).toLowerCase().replace(/[/. ]+$/,'');
+  return canonical === '/admin.html' || canonical === '/admin.js';
+}
+async function serveStatic(req, res, pathname, webDir, protectAdmin) {
+  if (!webDir || !['GET','HEAD'].includes(req.method) || pathname.startsWith('/api/')) return false;
+  try {
+    const root = await realpath(webDir);
+    const target = await realpath(path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname)));
+    const relative = path.relative(root, target);
+    if (relative.startsWith('..') || path.isAbsolute(relative) || !(await stat(target)).isFile()) return false;
+    if (adminAsset('/' + path.basename(target))) protectAdmin();
+    const data = await readFile(target);
+    res.setHeader('Content-Type', mime[path.extname(target).toLowerCase()] || 'application/octet-stream');
+    res.setHeader('Content-Length', data.length);
+    res.end(req.method === 'HEAD' ? undefined : data);
+    return true;
+  } catch (error) {
+    if (['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code)) return false;
+    throw error;
+  }
+}
+function createRouter() {
+  const routes = [];
+  return {
+    add(method, pattern, handler) { routes.push({ method: method.toUpperCase(), parts: pattern.split('/'), handler }); },
+    async handle(req, res, { webDir, resolveUser, guardAdmin } = {}) {
+      securityHeaders(res);
+      try {
+        hostGuard(req); csrfGuard(req);
+        // Inspect the raw target before URL normalization can erase traversal.
+        let pathname, parts;
+        try {
+          const rawPath = req.url.split('?')[0];
+          pathname = decodeURIComponent(rawPath);
+          // Decode parameters after splitting so an encoded slash stays within
+          // one opaque channel key rather than becoming a route separator.
+          parts = rawPath.split('/').map(decodeURIComponent);
+        }
+        catch { throw new HttpError(404, 'not_found'); }
+        if (!pathname.startsWith('/') || pathname.includes('\x00')) throw new HttpError(404, 'not_found');
+        const query = new URLSearchParams(req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '');
+        const user = resolveUser ? await resolveUser(req) : null;
+        const protectAdmin = () => {
+          if (!guardAdmin) throw new HttpError(user ? 403 : 401,user ? 'admin_only' : 'login_required');
+          guardAdmin({req,res,user,remoteAddress:req.socket.remoteAddress});
+        };
+        if (pathname.startsWith('/api/admin/') || adminAsset(pathname)) protectAdmin();
+        if (pathname.startsWith('/api/me/') && !user) throw new HttpError(401, 'login_required');
+        if (!user && ((pathname === '/api/me' && req.method === 'DELETE') || (req.method === 'POST' && (pathname === '/api/picks' || pathname === '/api/comments' || pathname.startsWith('/api/comments/'))))) throw new HttpError(401, 'login_required');
+        const body = await readBody(req);
+        for (const route of routes) {
+          if (route.method !== req.method || route.parts.length !== parts.length) continue;
+          const params = {};
+          if (!route.parts.every((p, i) => p.startsWith(':') ? (params[p.slice(1)] = parts[i], parts[i] !== '') : p === parts[i])) continue;
+          await route.handler({ req, res, params, query, body, user, remoteAddress: req.socket.remoteAddress,
+            json: (status, obj) => json(res, status, obj), noContent: () => { res.statusCode = 204; res.end(); } });
+          return;
+        }
+        if (/[\\:]/.test(pathname) || pathname.split('/').some(p => p.startsWith('.'))) throw new HttpError(404, 'not_found');
+        if (await serveStatic(req, res, pathname, webDir, protectAdmin)) return;
+        throw new HttpError(404, 'not_found');
+      } catch (error) {
+        req.resume();
+        if (res.headersSent) { res.destroy(); return; }
+        const known = error instanceof HttpError;
+        const code = known ? error.code : 'internal';
+        json(res, known ? error.status : 500, { error: { code, message: messages[code] } });
+      }
+    },
+  };
+}
+module.exports = { createRouter, hostGuard, csrfGuard, securityHeaders, HttpError };
