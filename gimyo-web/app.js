@@ -181,6 +181,33 @@
     return pad(m) + ':' + pad(s);
   }
 
+  function formatChipTime(totalSeconds) {
+    var sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var pad = function (n) { return n < 10 ? '0' + n : String(n); };
+    if (h > 0) {
+      return h + ':' + pad(m) + ':' + pad(s);
+    }
+    return m + ':' + pad(s);
+  }
+
+  function getEarliestCommentSecond(comment) {
+    var links = comment && Array.isArray(comment.timeLinks) ? comment.timeLinks : [];
+    var earliestSec = null;
+    for (var i = 0; i < links.length; i += 1) {
+      var sec = Number(links[i]);
+      if (!isFinite(sec) || sec < 0) {
+        continue;
+      }
+      if (earliestSec === null || sec < earliestSec) {
+        earliestSec = sec;
+      }
+    }
+    return earliestSec;
+  }
+
   function parseTimeToSeconds(timeStr) {
     var parts = String(timeStr || '').split(':').map(function (n) { return parseInt(n, 10); });
     if (parts.some(function (n) { return isNaN(n) || n < 0; })) {
@@ -369,6 +396,8 @@
     detailTime: '00:00',
     detailCommentMode: 'links',
     detailCommentsCollapsed: false,
+    detailCommentsLimitByVideo: {},
+    detailUntimedOpenByVideo: {},
     detailSidebarCollapsed: false,
     autoPlayNext: true,
     pendingAutoStart: false,
@@ -443,6 +472,7 @@
     modeBucketsBtn: document.getElementById('mode-buckets-btn'),
     detailTimelinePanel: document.getElementById('detail-timeline-panel'),
     detailTimelineBars: document.getElementById('detail-timeline-bars'),
+    detailTimelineTicks: document.getElementById('detail-timeline-ticks'),
     detailTimelineEnd: document.getElementById('detail-timeline-end'),
     detailBucketsGrid: document.getElementById('detail-buckets-grid'),
     commentsListHeading: document.getElementById('comments-list-heading'),
@@ -2266,26 +2296,24 @@
     return svg;
   }
 
-  function createClockSvgElement() {
+  function createExternalArrowSvgElement() {
     var svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('class', 'thumb-clock-svg');
+    svg.setAttribute('class', 'card-yt-ext-svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '11');
-    svg.setAttribute('height', '11');
+    svg.setAttribute('width', '10');
+    svg.setAttribute('height', '10');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2.2');
+    svg.setAttribute('stroke-width', '2.4');
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
-    var circle = document.createElementNS(SVG_NS, 'circle');
-    circle.setAttribute('cx', '12');
-    circle.setAttribute('cy', '12');
-    circle.setAttribute('r', '9');
-    svg.appendChild(circle);
-    var hands = document.createElementNS(SVG_NS, 'path');
-    hands.setAttribute('d', 'M12 7v5l3 2');
-    svg.appendChild(hands);
+    var p1 = document.createElementNS(SVG_NS, 'path');
+    p1.setAttribute('d', 'M7 17L17 7');
+    svg.appendChild(p1);
+    var p2 = document.createElementNS(SVG_NS, 'path');
+    p2.setAttribute('d', 'M8 7h9v9');
+    svg.appendChild(p2);
     return svg;
   }
 
@@ -2354,44 +2382,6 @@
     txt.textContent = '유튜브에서 보기';
     a.appendChild(txt);
     return a;
-  }
-
-  function extractCardThumbnailTimestamps(comments, maxCount) {
-    var cap = typeof maxCount === 'number' && maxCount > 0 ? maxCount : 2;
-    var list = Array.isArray(comments) ? comments : [];
-    var seenSec = new Set();
-    var out = [];
-
-    for (var i = 0; i < list.length && out.length < cap; i += 1) {
-      var c = list[i];
-      if (!c) {
-        continue;
-      }
-      var links = Array.isArray(c.timeLinks) ? c.timeLinks : [];
-      if (links.length > 0) {
-        for (var j = 0; j < links.length && out.length < cap; j += 1) {
-          var sec = Math.floor(Number(links[j]));
-          if (!isFinite(sec) || sec < 0 || seenSec.has(sec)) {
-            continue;
-          }
-          seenSec.add(sec);
-          out.push(formatSecondsToTime(sec));
-        }
-        continue;
-      }
-      var text = typeof c.text === 'string' ? c.text : '';
-      TIME_TOKEN_RE.lastIndex = 0;
-      var m;
-      while ((m = TIME_TOKEN_RE.exec(text)) !== null && out.length < cap) {
-        var parsedSec = parseTimeToSeconds(m[0]);
-        if (seenSec.has(parsedSec)) {
-          continue;
-        }
-        seenSec.add(parsedSec);
-        out.push(formatSecondsToTime(parsedSec));
-      }
-    }
-    return out;
   }
 
   var activeCardMenu = null;
@@ -2668,17 +2658,7 @@
       if (seenCommentIds.has(cid)) {
         return;
       }
-      var links = comment && Array.isArray(comment.timeLinks) ? comment.timeLinks : [];
-      var earliestSec = null;
-      for (var i = 0; i < links.length; i += 1) {
-        var sec = Number(links[i]);
-        if (!isFinite(sec) || sec < 0) {
-          continue;
-        }
-        if (earliestSec === null || sec < earliestSec) {
-          earliestSec = sec;
-        }
-      }
+      var earliestSec = getEarliestCommentSecond(comment);
       if (earliestSec === null) {
         return;
       }
@@ -3156,11 +3136,13 @@
       var title = document.createElement('h3');
       title.className = 'today-title';
       title.textContent = slotLabel + '. ' + video.title;
+      title.title = slotLabel + '. ' + video.title;
       openBtn.appendChild(title);
 
       var ch = document.createElement('span');
       ch.className = 'today-channel';
       ch.textContent = video.channelName;
+      ch.title = video.channelName;
       openBtn.appendChild(ch);
 
       card.appendChild(openBtn);
@@ -3199,14 +3181,19 @@
       pickBtn.addEventListener('click', function () {
         selectTodayPick(video.id);
       });
-      actions.appendChild(pickBtn);
 
-      // 피드 카드와 같은 버튼 줄: 보조 유튜브 버튼 + 북마크 아이콘 + ⋯ 메뉴(제보·운영자 숨기기)
+      // A안: [내 픽으로 선택(주)] + [유튜브 아이콘(▶↗)] + [북마크 아이콘] + [⋯] 한 줄 구성
       var actionRow = document.createElement('div');
       actionRow.className = 'card-action-row';
+      actionRow.appendChild(pickBtn);
+
       var ytLink = createCardPrimaryYouTubeLink(video);
       ytLink.classList.add('is-secondary');
+      ytLink.setAttribute('aria-label', '유튜브에서 보기');
+      ytLink.title = '유튜브에서 보기';
+      ytLink.appendChild(createExternalArrowSvgElement());
       actionRow.appendChild(ytLink);
+
       actionRow.appendChild(createBookmarkIconButton(video.id));
       actionRow.appendChild(createCardOverflowMenu(video, card, 'pick'));
       actions.appendChild(actionRow);
@@ -3459,9 +3446,8 @@
     card.setAttribute('data-channel', video.channelName);
 
     var previewComments = Array.isArray(video.comments) ? video.comments.slice(0, 2) : [];
-    var thumbTimestamps = extractCardThumbnailTimestamps(video.comments, 2);
 
-    // 1. 썸네일 (우하단 길이 칩 + 좌하단 댓글 속 시각 링크 칩 최대 2개)
+    // 1. 썸네일 (우하단 길이 칩 유지)
     var thumbWrap = document.createElement('div');
     thumbWrap.className = 'card-thumb-wrap';
 
@@ -3474,27 +3460,6 @@
     });
     thumbBtn.appendChild(createThumbnailPlaceholder(video.duration, { videoId: video.id }));
     thumbWrap.appendChild(thumbBtn);
-
-    if (thumbTimestamps.length > 0) {
-      var chipsOverlay = document.createElement('div');
-      chipsOverlay.className = 'thumb-time-chips';
-      thumbTimestamps.forEach(function (ts) {
-        var chipBtn = document.createElement('button');
-        chipBtn.type = 'button';
-        chipBtn.className = 'thumb-time-chip';
-        chipBtn.setAttribute('aria-label', ts + ' 시각으로 이동');
-        chipBtn.appendChild(createClockSvgElement());
-        var tsText = document.createElement('span');
-        tsText.textContent = ts;
-        chipBtn.appendChild(tsText);
-        chipBtn.addEventListener('click', function (event) {
-          event.stopPropagation();
-          openDetail(video.id, ts, { source: 'home' });
-        });
-        chipsOverlay.appendChild(chipBtn);
-      });
-      thumbWrap.appendChild(chipsOverlay);
-    }
     card.appendChild(thumbWrap);
 
     // 2. 제목 + 채널·길이
@@ -3508,16 +3473,20 @@
     var title = document.createElement('h3');
     title.className = 'video-card-title';
     title.textContent = video.title;
+    title.title = video.title;
     titleBtn.appendChild(title);
 
     var meta = document.createElement('div');
     meta.className = 'video-card-meta';
     var chSpan = document.createElement('span');
+    chSpan.className = 'video-card-channel';
     chSpan.textContent = video.channelName;
+    chSpan.title = video.channelName;
     var dot = document.createElement('span');
     dot.setAttribute('aria-hidden', 'true');
     dot.textContent = '·';
     var durSpan = document.createElement('span');
+    durSpan.className = 'video-card-duration-meta';
     durSpan.textContent = '길이 ' + video.duration;
     meta.appendChild(chSpan);
     meta.appendChild(dot);
@@ -3525,11 +3494,13 @@
     titleBtn.appendChild(meta);
     card.appendChild(titleBtn);
 
-    // 3. 태그 칩 (서버 표준 태그 최대 3개, 클릭 필터 유지)
+    // 3. 태그 칩 (서버 표준 태그 최대 3개, 0개여도 한 줄 높이 확보)
     var displayTags = getVideoDisplayTags(video);
-    if (displayTags.length > 0) {
-      var miniTags = document.createElement('div');
-      miniTags.className = 'mini-tags';
+    var miniTags = document.createElement('div');
+    miniTags.className = 'mini-tags';
+    if (displayTags.length === 0) {
+      miniTags.setAttribute('aria-hidden', 'true');
+    } else {
       var activeCardTagKey = uiState.activeTag ? normalizeTagKey(uiState.activeTag) : '';
       displayTags.forEach(function (t) {
         var isActiveTag = Boolean(activeCardTagKey && normalizeTagKey(t) === activeCardTagKey);
@@ -3543,8 +3514,8 @@
         });
         miniTags.appendChild(tagBtn);
       });
-      card.appendChild(miniTags);
     }
+    card.appendChild(miniTags);
 
     // 4. 버튼 줄: ▶ 유튜브에서 보기 (주 버튼) + 북마크 아이콘 + ⋯ 메뉴
     var actionRow = document.createElement('div');
@@ -3617,6 +3588,12 @@
       commentsSection.appendChild(toggleBtn);
       commentsSection.appendChild(panel);
       card.appendChild(commentsSection);
+    } else {
+      // 댓글 0개 카드도 같은 줄 카드와 접힘 높이를 맞추기 위해 빈 하단 영역 높이만 확보(토글 없음)
+      var emptyCommentsSpacer = document.createElement('div');
+      emptyCommentsSpacer.className = 'card-comments-section card-comments-placeholder';
+      emptyCommentsSpacer.setAttribute('aria-hidden', 'true');
+      card.appendChild(emptyCommentsSpacer);
     }
 
     return card;
@@ -3924,8 +3901,11 @@
 
   function renderDetailTimeline(video, buckets) {
     clearElement(els.detailTimelineBars);
+    if (els.detailTimelineTicks) {
+      clearElement(els.detailTimelineTicks);
+    }
     clearElement(els.detailBucketsGrid);
-    els.detailTimelineEnd.textContent = video.duration;
+    els.detailTimelineEnd.textContent = video.duration ? ('총 ' + video.duration) : '';
 
     var totalMinutes = Math.floor((video.durationSec || 0) / 60);
     var maxBucketMinute = buckets.reduce(function (acc, b) {
@@ -3969,6 +3949,26 @@
       }
 
       els.detailTimelineBars.appendChild(slotBtn);
+    }
+
+    if (els.detailTimelineTicks) {
+      var tickStep = Math.max(1, Math.ceil(slotCount / 6));
+      for (var tm = 0; tm < slotCount; tm += tickStep) {
+        var tick = document.createElement('span');
+        tick.className = 'timeline-tick-label';
+        var pctLeft = ((tm + 0.5) / slotCount) * 100;
+        if (tm === 0) {
+          tick.classList.add('is-start');
+          tick.style.left = '0%';
+        } else if (pctLeft > 92) {
+          tick.classList.add('is-end');
+          tick.style.left = '100%';
+        } else {
+          tick.style.left = pctLeft.toFixed(2) + '%';
+        }
+        tick.textContent = tm + '분';
+        els.detailTimelineTicks.appendChild(tick);
+      }
     }
 
     if (buckets.length === 0) {
@@ -4158,10 +4158,14 @@
       els.detailTags.appendChild(span);
     });
 
-    var comments = cached ? cached.comments : video.comments;
+    var comments = Array.isArray(cached ? cached.comments : video.comments)
+      ? (cached ? cached.comments : video.comments)
+      : [];
     var isBucketsMode = uiState.detailCommentMode === 'buckets';
     els.modeLinksBtn.classList.toggle('is-active', !isBucketsMode);
+    els.modeLinksBtn.setAttribute('aria-pressed', !isBucketsMode ? 'true' : 'false');
     els.modeBucketsBtn.classList.toggle('is-active', isBucketsMode);
+    els.modeBucketsBtn.setAttribute('aria-pressed', isBucketsMode ? 'true' : 'false');
 
     if (isBucketsMode) {
       var buckets = computeMinuteBuckets(comments);
@@ -4171,14 +4175,33 @@
       els.detailTimelinePanel.classList.add('is-hidden');
     }
 
-    els.commentsListHeading.textContent = '댓글 시간 링크 목록 (' + comments.length + '개)';
+    var timedItems = [];
+    var untimedComments = [];
+    comments.forEach(function (comment, idx) {
+      var earliestSec = getEarliestCommentSecond(comment);
+      if (earliestSec !== null) {
+        timedItems.push({ comment: comment, earliestSec: earliestSec, origIdx: idx });
+      } else {
+        untimedComments.push(comment);
+      }
+    });
+    timedItems.sort(function (a, b) {
+      if (a.earliestSec !== b.earliestSec) {
+        return a.earliestSec - b.earliestSec;
+      }
+      return a.origIdx - b.origIdx;
+    });
+
+    var isLoadingComments = !cached && serverState.detailLoading && comments.length === 0;
+    els.commentsListHeading.textContent = '시간이 적힌 댓글 ' + timedItems.length + '개 (전체 ' + comments.length + '개)';
     els.toggleCommentsBtn.setAttribute('aria-expanded', uiState.detailCommentsCollapsed ? 'false' : 'true');
     els.toggleCommentsBtn.textContent = uiState.detailCommentsCollapsed ? '펼치기' : '접기';
-    els.detailNoTimestampNote.classList.toggle('is-hidden', !video.noTimestampNote || uiState.detailCommentsCollapsed);
+    var showNoTimestampNote = !uiState.detailCommentsCollapsed && !isLoadingComments && comments.length > 0 && timedItems.length === 0;
+    els.detailNoTimestampNote.classList.toggle('is-hidden', !showNoTimestampNote);
     els.detailCommentsBody.classList.toggle('is-hidden', uiState.detailCommentsCollapsed);
 
     clearElement(els.detailCommentsBody);
-    if (!cached && serverState.detailLoading && comments.length === 0) {
+    if (isLoadingComments) {
       var loadingNote = document.createElement('p');
       loadingNote.className = 'no-timestamp-note';
       loadingNote.textContent = '댓글을 불러오는 중이에요...';
@@ -4189,12 +4212,107 @@
       emptyNote.textContent = '표시할 댓글이 없어요.';
       els.detailCommentsBody.appendChild(emptyNote);
     } else {
-      comments.forEach(function (comment) {
-        var p = buildCommentParagraph(getCommentText(comment), function (timeStr) {
-          updateDetailSelectedTime(video, timeStr, true);
-        }, COMMENT_LIMIT_DETAIL);
-        els.detailCommentsBody.appendChild(p);
-      });
+      if (timedItems.length > 0) {
+        var timedList = document.createElement('div');
+        timedList.className = 'detail-timed-list';
+        var currentLimit = uiState.detailCommentsLimitByVideo[video.id] || 10;
+        var visibleTimed = timedItems.slice(0, currentLimit);
+
+        visibleTimed.forEach(function (item) {
+          var row = document.createElement('div');
+          row.className = 'detail-comment-row';
+          row.setAttribute('data-earliest-sec', String(item.earliestSec));
+
+          var chipTime = formatChipTime(item.earliestSec);
+          var chipBtn = document.createElement('button');
+          chipBtn.type = 'button';
+          chipBtn.className = 'comment-time-chip';
+          chipBtn.setAttribute('aria-label', chipTime + ' 시각으로 이동');
+          chipBtn.addEventListener('click', (function (ts) {
+            return function () {
+              updateDetailSelectedTime(video, ts, true);
+            };
+          })(chipTime));
+
+          var chipPill = document.createElement('span');
+          chipPill.className = 'comment-time-chip-pill';
+          chipPill.textContent = chipTime;
+          chipBtn.appendChild(chipPill);
+          row.appendChild(chipBtn);
+
+          var p = buildCommentParagraph(
+            getCommentText(item.comment),
+            function (timeStr) {
+              updateDetailSelectedTime(video, timeStr, true);
+            },
+            COMMENT_LIMIT_DETAIL,
+            'detail-comment-text'
+          );
+          row.appendChild(p);
+          timedList.appendChild(row);
+        });
+
+        els.detailCommentsBody.appendChild(timedList);
+
+        if (timedItems.length > currentLimit) {
+          var remainingCount = timedItems.length - currentLimit;
+          var moreBtn = document.createElement('button');
+          moreBtn.type = 'button';
+          moreBtn.className = 'detail-comments-more-btn';
+          moreBtn.textContent = '더 보기 (' + remainingCount + '개 남음)';
+          moreBtn.setAttribute('aria-label', '시간이 적힌 댓글 더 보기 (' + remainingCount + '개 남음)');
+          moreBtn.addEventListener('click', (function (vid, nextLimit) {
+            return function () {
+              uiState.detailCommentsLimitByVideo[vid] = nextLimit;
+              renderDetail();
+            };
+          })(video.id, currentLimit + 10));
+          els.detailCommentsBody.appendChild(moreBtn);
+        }
+      }
+
+      if (untimedComments.length > 0) {
+        var untimedGroup = document.createElement('div');
+        untimedGroup.className = 'detail-untimed-group';
+
+        var untimedOpen = Boolean(uiState.detailUntimedOpenByVideo[video.id]);
+        var untimedToggle = document.createElement('button');
+        untimedToggle.type = 'button';
+        untimedToggle.className = 'detail-untimed-toggle';
+        untimedToggle.setAttribute('aria-expanded', untimedOpen ? 'true' : 'false');
+        untimedToggle.setAttribute('aria-controls', 'detail-untimed-comments-panel');
+        untimedToggle.textContent = untimedOpen
+          ? ('시간 없는 댓글 ' + untimedComments.length + '개 접기')
+          : ('시간 없는 댓글 ' + untimedComments.length + '개 보기');
+        untimedToggle.addEventListener('click', (function (vid) {
+          return function () {
+            uiState.detailUntimedOpenByVideo[vid] = !uiState.detailUntimedOpenByVideo[vid];
+            renderDetail();
+          };
+        })(video.id));
+        untimedGroup.appendChild(untimedToggle);
+
+        var untimedPanel = document.createElement('div');
+        untimedPanel.id = 'detail-untimed-comments-panel';
+        untimedPanel.className = 'detail-untimed-panel';
+        untimedPanel.hidden = !untimedOpen;
+        untimedComments.forEach(function (comment) {
+          var row = document.createElement('div');
+          row.className = 'detail-comment-row is-untimed';
+          var p = buildCommentParagraph(
+            getCommentText(comment),
+            function (timeStr) {
+              updateDetailSelectedTime(video, timeStr, true);
+            },
+            COMMENT_LIMIT_DETAIL,
+            'detail-comment-text'
+          );
+          row.appendChild(p);
+          untimedPanel.appendChild(row);
+        });
+        untimedGroup.appendChild(untimedPanel);
+        els.detailCommentsBody.appendChild(untimedGroup);
+      }
     }
   }
 
@@ -4647,6 +4765,7 @@
     uiState.detailVideoId = videoId;
     uiState.detailTime = timeStr || '00:00';
     uiState.detailCommentMode = opts.keepMode || 'links';
+    uiState.detailCommentsCollapsed = uiState.detailCommentMode === 'buckets';
     uiState.pendingAutoStart = Boolean(opts.autoStart);
     uiState.view = 'detail';
     serverState.detailError = null;
@@ -4790,11 +4909,13 @@
 
   els.modeLinksBtn.addEventListener('click', function () {
     uiState.detailCommentMode = 'links';
+    uiState.detailCommentsCollapsed = false;
     renderDetail();
   });
 
   els.modeBucketsBtn.addEventListener('click', function () {
     uiState.detailCommentMode = 'buckets';
+    uiState.detailCommentsCollapsed = true;
     renderDetail();
   });
 

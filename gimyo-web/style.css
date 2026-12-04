@@ -460,19 +460,27 @@ input:focus-visible {
 .today-title {
   margin: 0;
   font-size: 15px;
+  line-height: 1.4;
   font-weight: 700;
   color: var(--text);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  min-height: 42px;
+  height: 42px;
   overflow-wrap: anywhere;
 }
 
 .today-channel {
+  display: block;
   font-size: 11px;
+  line-height: 16px;
+  height: 16px;
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pick-footer {
@@ -712,42 +720,6 @@ input:focus-visible {
   text-align: left;
 }
 
-.thumb-time-chips {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  max-width: calc(100% - 76px);
-}
-
-.thumb-time-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background-color: rgba(11, 16, 22, 0.9);
-  border: 1px solid rgba(245, 158, 11, 0.55);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1.3;
-  color: var(--amber-bright);
-  white-space: nowrap;
-}
-
-.thumb-time-chip:hover {
-  background-color: rgba(245, 158, 11, 0.22);
-  border-color: var(--amber-bright);
-  color: #fef3c7;
-}
-
-.thumb-clock-svg {
-  flex: 0 0 auto;
-}
-
 .card-comments {
   min-width: 0;
   display: flex;
@@ -767,6 +739,7 @@ input:focus-visible {
   text-align: left;
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   gap: 5px;
   width: 100%;
 }
@@ -924,16 +897,25 @@ input:focus-visible {
   min-width: 0;
 }
 
+.card-comments-placeholder {
+  border-top-color: transparent;
+  height: 33px;
+  min-height: 33px;
+  pointer-events: none;
+}
+
 .card-comments-toggle {
   width: 100%;
+  height: 24px;
   background: none;
   border: none;
-  padding: 2px 0;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   font-size: 12px;
+  line-height: 24px;
   color: var(--text-muted);
   text-align: left;
 }
@@ -1029,25 +1011,63 @@ input:focus-visible {
 .video-card-title {
   margin: 0;
   font-size: 15px;
+  line-height: 1.4;
   font-weight: 700;
   color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  height: auto;
+  min-height: 0;
+  max-height: 42px;
   overflow-wrap: anywhere;
 }
 
 .video-card-meta {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
+  line-height: 20px;
+  height: 20px;
   color: var(--text-muted);
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.video-card-channel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.video-card-duration-meta {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .mini-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
+}
+
+.video-card .mini-tags {
+  flex-wrap: nowrap;
+  align-items: center;
+  height: 24px;
+  min-height: 24px;
+  overflow: hidden;
+}
+
+.video-card .mini-tag {
+  flex: 0 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .mini-tag {
@@ -1400,36 +1420,29 @@ input:focus-visible {
   gap: 10px;
 }
 
-.experiment-box {
-  display: flex;
-  flex-wrap: wrap;
+.segmented-switch {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 9px;
-  padding: 6px 8px;
-}
-
-.experiment-tag {
-  font-size: 11px;
-  color: var(--amber-bright);
-  font-weight: 700;
-}
-
-.segmented-switch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  padding: 3px;
 }
 
 .switch-btn {
-  background-color: var(--surface-elevated);
-  border: 1px solid var(--border);
+  background-color: transparent;
+  border: 1px solid transparent;
   border-radius: 7px;
-  padding: 6px 10px;
+  padding: 6px 14px;
   font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
+}
+
+.switch-btn:hover:not(.is-active) {
+  color: var(--text);
+  background-color: var(--surface-elevated);
 }
 
 .switch-btn.is-active {
@@ -1439,7 +1452,7 @@ input:focus-visible {
   font-weight: 700;
 }
 
-/* 타임라인 막대 그래프 (구간 묶어 보기 켰을 때만 표시) */
+/* 타임라인 막대 그래프 (구간별 모드에서만 표시) */
 .timeline-panel {
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -1447,7 +1460,7 @@ input:focus-visible {
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .timeline-head {
@@ -1461,6 +1474,13 @@ input:focus-visible {
   font-size: 13px;
   font-weight: 700;
   color: var(--text);
+}
+
+.timeline-duration-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 
 .timeline-bars {
@@ -1499,11 +1519,59 @@ input:focus-visible {
   background-color: var(--amber);
 }
 
-.timeline-axis {
+.timeline-ticks {
+  position: relative;
+  height: 16px;
+  margin-top: -4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-tick-label {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.timeline-tick-label.is-start {
+  transform: none;
+}
+
+.timeline-tick-label.is-end {
+  transform: translateX(-100%);
+}
+
+.timeline-legend {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.timeline-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.timeline-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.timeline-legend-swatch.is-mentions {
+  background-color: var(--teal);
+}
+
+.timeline-legend-swatch.is-many {
+  background-color: var(--amber);
 }
 
 .buckets-grid {
@@ -1537,14 +1605,23 @@ input:focus-visible {
 }
 
 .jump-from-btn {
-  background-color: var(--teal);
-  border: none;
+  background-color: transparent;
+  border: 1px solid var(--teal-strong);
   border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 11px;
+  min-height: 44px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--teal-ink);
+  color: #ccfbf1;
   white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.jump-from-btn:hover {
+  background-color: var(--teal-soft);
 }
 
 .bucket-preview {
@@ -1558,7 +1635,7 @@ input:focus-visible {
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1567,12 +1644,119 @@ input:focus-visible {
 .detail-comments-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
-.detail-comments-body .comment-line {
+.detail-timed-list,
+.detail-untimed-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-untimed-panel[hidden] {
+  display: none;
+}
+
+.detail-comment-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.detail-comment-row:last-child {
+  border-bottom: none;
+}
+
+.comment-time-chip {
+  flex: 0 0 auto;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 0;
+  margin: -9px 0;
+  background: transparent;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+.comment-time-chip-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background-color: var(--amber-soft);
+  color: var(--amber-bright);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.comment-time-chip:hover .comment-time-chip-pill {
+  background-color: rgba(245, 158, 11, 0.25);
+}
+
+.detail-comment-text {
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 13px;
-  padding: 8px 10px;
+  line-height: 1.5;
+  color: #dce6ef;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.detail-comments-more-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface-elevated);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.detail-comments-more-btn:hover {
+  background-color: var(--surface-hover);
+  border-color: var(--teal-strong);
+}
+
+.detail-untimed-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.detail-untimed-toggle {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+}
+
+.detail-untimed-toggle:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
   background-color: var(--surface-elevated);
 }
 
@@ -1888,10 +2072,26 @@ input:focus-visible {
 .channel-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 4px 0 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-height: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+.channel-list:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.channel-list > li {
+  flex-shrink: 0;
 }
 
 .channel-item {
@@ -2097,7 +2297,7 @@ input:focus-visible {
   }
 
   .today-card {
-    padding: 14px;
+    padding: 12px;
     gap: 10px;
   }
 
@@ -2121,12 +2321,6 @@ input:focus-visible {
     gap: 6px;
   }
 
-  .pick-btn {
-    width: 100%;
-    padding: 8px 14px;
-    font-size: 13px;
-  }
-
   .pick-comment-form {
     flex-direction: row;
   }
@@ -2146,9 +2340,18 @@ input:focus-visible {
     gap: 16px;
   }
 
+  .video-title-btn {
+    min-height: 67px;
+    justify-content: flex-start;
+  }
+
   .settings-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
+  }
+
+  .channel-list {
+    max-height: 340px;
   }
 
   .buckets-grid {
@@ -2266,22 +2469,35 @@ input:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
+  justify-content: flex-start;
+  gap: 8px 12px;
   min-width: 0;
+}
+
+.feed-section-head .sample-mini-badge {
+  margin-left: auto;
 }
 
 .feed-curation-pill {
   margin: 0;
-  padding: 4px 12px;
+  padding: 5px 12px 5px 10px;
   border-radius: 14px;
   background-color: var(--surface);
   border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--text-muted);
+  color: #c9d7e4;
   max-width: 100%;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+.feed-curation-icon {
+  flex: 0 0 auto;
+  color: var(--teal);
 }
 
 @media (min-width: 600px) {
@@ -2769,6 +2985,55 @@ input:focus-visible {
   flex-wrap: wrap;
 }
 
+/* 오늘의 픽 버튼 줄 A안: [내 픽으로 선택(주)] [유튜브 아이콘] [북마크] [⋯] */
+.today-card .card-action-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.today-card .pick-btn {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.today-card .card-yt-primary-btn.is-secondary {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  gap: 2px;
+}
+
+.today-card .card-yt-primary-btn.is-secondary > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.today-card .card-yt-ext-svg {
+  flex: 0 0 auto;
+  opacity: 0.9;
+}
+
+.today-card .card-bookmark-icon-btn {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+}
+
+.today-card .card-more-btn {
+  width: 44px;
+  height: 44px;
+}
+
 /* 모바일(600px 미만) 2열 오늘의 픽 카드 버튼 줄바꿈 및 좌측 카드 메뉴 화면 내 정렬 */
 @media (max-width: 599px) {
   .today-card {
@@ -2781,22 +3046,25 @@ input:focus-visible {
     gap: 6px;
   }
 
-  .today-card .card-yt-primary-btn.is-secondary {
+  .today-card .pick-btn {
     flex: 1 0 100%;
-    padding: 6px 8px;
-    min-height: 34px;
-    font-size: 12px;
   }
 
+  .today-card .card-yt-primary-btn.is-secondary,
   .today-card .card-bookmark-icon-btn {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     width: auto;
-    height: 34px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .today-card .card-more-wrap {
+    flex: 1 1 0;
   }
 
   .today-card .card-more-btn {
-    width: 34px;
-    height: 34px;
+    width: 100%;
+    height: 44px;
   }
 
   .today-card.is-slot-a .card-more-wrap {
@@ -2812,6 +3080,22 @@ input:focus-visible {
   .today-card .card-comments-toggle {
     font-size: 11px;
     gap: 4px;
+  }
+
+  .comments-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .segmented-switch {
+    width: 100%;
+  }
+
+  .switch-btn {
+    flex: 1 1 0;
+    min-height: 44px;
+    font-size: 13px;
   }
 }
 
