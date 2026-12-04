@@ -63,7 +63,6 @@
           <div class="section-head today-section-head">
             <div class="today-head-copy">
               <h2 class="section-title">오늘, 당신의 픽</h2>
-              <p class="section-note">기묘튜브 자체 집계(YouTube 수치 아님)</p>
             </div>
             <button
               type="button"
@@ -82,7 +81,14 @@
         <section class="feed-section" aria-label="기묘튜브 영상">
           <div class="section-head feed-section-head">
             <h2 id="feed-heading" class="section-title">기묘튜브 영상</h2>
-            <p id="feed-curation-note" class="feed-curation-pill">일상·일반 게임 영상이 올라올 수 있어요. 관리자에게 제보해 주시면 해당 영상을 제외해 드려요.</p>
+            <p id="feed-curation-note" class="feed-curation-pill">
+              <svg class="feed-curation-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+              <span>일상·일반 게임 영상이 올라올 수 있어요. 관리자에게 제보해 주시면 해당 영상을 제외해 드려요.</span>
+            </p>
             <span id="feed-mode-badge" class="sample-mini-badge is-hidden">샘플 데이터</span>
           </div>
           <p id="feed-status-notice" class="playback-notice is-hidden" role="status" aria-live="polite"></p>
@@ -96,22 +102,6 @@
       <section id="view-detail" class="view-section is-hidden" aria-label="영상 상세">
         <div class="detail-topbar">
           <button type="button" id="detail-back-btn" class="secondary-btn">목록으로</button>
-          <div class="detail-topbar-actions">
-            <button type="button" id="detail-bookmark-btn" class="bookmark-btn" aria-pressed="false">
-              <svg class="bookmark-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
-              </svg>
-              <span id="detail-bookmark-label">보관함에 담기</span>
-            </button>
-            <a
-              id="detail-youtube-link"
-              class="youtube-link-btn"
-              href="https://www.youtube.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-            >유튜브에서 보기</a>
-            <button type="button" id="detail-next-btn" class="accent-btn is-hidden">다음 영상</button>
-          </div>
         </div>
 
         <div id="detail-error-box" class="error-state is-hidden" role="alert">
@@ -160,33 +150,55 @@
               <div id="detail-tags" class="detail-tags"></div>
             </div>
 
+            <div class="detail-topbar-actions">
+              <button type="button" id="detail-bookmark-btn" class="bookmark-btn" aria-pressed="false">
+                <svg class="bookmark-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span id="detail-bookmark-label">보관함에 담기</span>
+              </button>
+              <a
+                id="detail-youtube-link"
+                class="youtube-link-btn"
+                href="https://www.youtube.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >유튜브에서 보기</a>
+              <button type="button" id="detail-next-btn" class="accent-btn is-hidden">다음 영상</button>
+            </div>
+
             <section id="detail-comments-section" class="detail-comments-section" aria-label="댓글 속 시각">
               <div class="comments-header">
                 <h3 class="section-subtitle">댓글 속 시각</h3>
-                <div class="experiment-box">
-                  <span class="experiment-tag">실험</span>
-                  <div class="segmented-switch" role="group" aria-label="댓글 표시 방식 전환">
-                    <button type="button" id="mode-links-btn" class="switch-btn is-active" data-mode="links">시간 링크만</button>
-                    <button type="button" id="mode-buckets-btn" class="switch-btn" data-mode="buckets">구간 묶어 보기(내 컴퓨터 실험용)</button>
-                  </div>
+                <div class="segmented-switch" role="group" aria-label="댓글 표시 방식 전환">
+                  <button type="button" id="mode-links-btn" class="switch-btn is-active" data-mode="links" aria-pressed="true">목록</button>
+                  <button type="button" id="mode-buckets-btn" class="switch-btn" data-mode="buckets" aria-pressed="false">구간별</button>
                 </div>
               </div>
 
               <div id="detail-timeline-panel" class="timeline-panel is-hidden" aria-label="댓글 속 시각 타임라인">
                 <div class="timeline-head">
                   <span class="timeline-title">댓글 속 시각 타임라인 (분 단위 언급 수)</span>
+                  <span id="detail-timeline-end" class="timeline-duration-label"></span>
                 </div>
                 <div id="detail-timeline-bars" class="timeline-bars"></div>
-                <div class="timeline-axis">
-                  <span>00:00</span>
-                  <span id="detail-timeline-end"></span>
+                <div id="detail-timeline-ticks" class="timeline-ticks" aria-hidden="true"></div>
+                <div class="timeline-legend" aria-label="타임라인 색상 범례">
+                  <span class="timeline-legend-item">
+                    <span class="timeline-legend-swatch is-mentions" aria-hidden="true"></span>
+                    <span>1개 언급</span>
+                  </span>
+                  <span class="timeline-legend-item">
+                    <span class="timeline-legend-swatch is-many" aria-hidden="true"></span>
+                    <span>2개 이상 언급</span>
+                  </span>
                 </div>
                 <div id="detail-buckets-grid" class="buckets-grid"></div>
               </div>
 
               <div class="comments-list-card">
                 <div class="collapsible-head">
-                  <h4 id="comments-list-heading" class="collapsible-title">댓글 시간 링크 목록 (0개)</h4>
+                  <h4 id="comments-list-heading" class="collapsible-title">시간이 적힌 댓글 0개 (전체 0개)</h4>
                   <button
                     type="button"
                     id="toggle-comments-btn"
@@ -195,7 +207,7 @@
                     aria-controls="detail-comments-body"
                   >접기</button>
                 </div>
-                <p id="detail-no-timestamp-note" class="no-timestamp-note is-hidden">시각이 있는 댓글이 없어요</p>
+                <p id="detail-no-timestamp-note" class="no-timestamp-note is-hidden">시각이 적힌 댓글이 없어요</p>
                 <div id="detail-comments-body" class="detail-comments-body"></div>
               </div>
             </section>
@@ -362,7 +374,7 @@
                     <button type="submit" class="accent-btn">추가</button>
                   </form>
                   <p id="my-channel-hard-mode-note" class="section-note is-hidden">직접 추가한 채널은 하드 모드 켜짐 상태에서 표시됩니다</p>
-                  <ul id="my-channels-list" class="channel-list"></ul>
+                  <ul id="my-channels-list" class="channel-list" tabindex="0" aria-label="내 채널 목록"></ul>
                 </section>
 
                 <section class="settings-card" aria-label="차단한 채널">
@@ -378,12 +390,12 @@
                     >
                     <button type="submit" class="amber-outline-btn">숨기기</button>
                   </form>
-                  <ul id="blocked-channels-list" class="channel-list"></ul>
+                  <ul id="blocked-channels-list" class="channel-list" tabindex="0" aria-label="차단한 채널 목록"></ul>
                 </section>
 
                 <section class="settings-card" aria-label="숨긴 영상">
                   <h3 class="settings-heading">숨긴 영상</h3>
-                  <ul id="hidden-videos-list" class="channel-list"></ul>
+                  <ul id="hidden-videos-list" class="channel-list" tabindex="0" aria-label="숨긴 영상 목록"></ul>
                 </section>
               </div>
 
