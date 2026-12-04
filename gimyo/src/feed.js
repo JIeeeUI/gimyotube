@@ -6,6 +6,7 @@ const { createHash, randomInt } = require('node:crypto');
 const DAY = 864e5;
 const normalized = value => String(value).trim().toLowerCase();
 const searchText = value => normalized(value).replace(/\s/g, '');
+const normalizeTags = value => [...new Set((Array.isArray(value) ? value : [value]).map(tag=>searchText(tag).replace(/^#+/, '')).filter(Boolean))];
 const matchesTag = (row, tag) => forRow(row).tags.some(t => searchText(t).replace(/^#/, '') === tag);
 function array(value) {
   try { const result = JSON.parse(value); return Array.isArray(result) ? result : []; }
@@ -88,9 +89,9 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
     return loadRules().hard_mode_config[hard === false ? 'off' : 'on'].ui_filter_chips.filter(tag => rows.some(row => matchesTag(row,searchText(tag))));
   }
   function feedFor({ userId = null, tag = '', limit = 60, shuffle = false, seed, hard, offset = 0 } = {}) {
-    const needle = searchText(tag).replace(/^#/, '');
+    const selected = new Set(normalizeTags(tag));
     const cap = Number.isInteger(Number(limit)) && Number(limit) > 0 ? Math.min(Number(limit), 100) : 60;
-    const rows = visibleRows(userId,hard).filter(row => !needle || matchesTag(row,needle));
+    const rows = visibleRows(userId,hard).filter(row => !selected.size || forRow(row).tags.some(t=>selected.has(searchText(t).replace(/^#/, ''))));
     if (shuffle) {
       if (seed !== undefined) {
         const ranks = new Map(rows.map(row => [row.id, createHash('sha256').update(seed + ':' + row.id).digest('hex')]));
@@ -114,5 +115,5 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
   }
   return { feedFor, videoById, featuredTags, offVisible, discoveryEligible };
 }
-module.exports = { createFeed, loadFixtures };
+module.exports = { createFeed, loadFixtures, normalizeTags };
 

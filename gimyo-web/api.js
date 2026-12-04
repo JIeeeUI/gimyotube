@@ -132,14 +132,38 @@
     return qs ? basePath + '?' + qs : basePath;
   }
 
+  function normalizeFeedTagList(opts) {
+    var rawList = [];
+    if (opts && Array.isArray(opts.tags)) {
+      rawList = rawList.concat(opts.tags);
+    }
+    if (opts && Array.isArray(opts.tag)) {
+      rawList = rawList.concat(opts.tag);
+    } else if (opts && typeof opts.tag === 'string') {
+      rawList.push(opts.tag);
+    }
+    var seen = {};
+    var result = [];
+    for (var i = 0; i < rawList.length; i += 1) {
+      var cleaned = String(rawList[i] || '').trim().replace(/^#+/, '').trim();
+      if (!cleaned) {
+        continue;
+      }
+      var key = cleaned.replace(/\s+/g, '').toLowerCase();
+      if (!seen[key]) {
+        seen[key] = true;
+        result.push(cleaned);
+      }
+    }
+    return result;
+  }
+
   function buildFeedPath(params) {
     var opts = params || {};
     var query = new window.URLSearchParams();
-    if (typeof opts.tag === 'string') {
-      var cleanedTag = opts.tag.trim().replace(/^#+/, '').trim();
-      if (cleanedTag) {
-        query.set('tag', cleanedTag);
-      }
+    var normalizedTags = normalizeFeedTagList(opts);
+    for (var i = 0; i < normalizedTags.length; i += 1) {
+      query.append('tag', normalizedTags[i]);
     }
     if (typeof opts.limit === 'number' && isFinite(opts.limit) && opts.limit > 0) {
       query.set('limit', String(Math.floor(opts.limit)));

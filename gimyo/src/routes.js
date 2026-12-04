@@ -1,6 +1,7 @@
 const { HttpError } = require('./http');
 const { parseCookie, sessionCookie } = require('./session');
 const { adminGuard } = require('./admin');
+const { normalizeTags } = require('./feed');
 function hardMode(ctx) {
   const values=ctx.query.getAll('hard');
   if (values.length>1 || (values.length && !['0','1'].includes(values[0]))) throw new HttpError(400,'bad_hard');
@@ -39,6 +40,8 @@ function registerFeedRoutes(router, { config, collector, collection, feed }) {
   }));
   router.add('GET', '/api/feed', async ctx => {
     const hard=hardMode(ctx);
+    const tags=normalizeTags(ctx.query.getAll('tag'));
+    if(tags.length>14)throw new HttpError(400,'bad_tag');
     const seed = ctx.query.has('seed') ? ctx.query.get('seed') : undefined;
     if (seed !== undefined && !/^[A-Za-z0-9_-]{1,32}$/.test(seed)) throw new HttpError(400,'bad_seed');
     const offsets=ctx.query.getAll('offset');
@@ -60,7 +63,7 @@ function registerFeedRoutes(router, { config, collector, collection, feed }) {
         notice = Object.hasOwn(notices, error?.kind) ? notices[error.kind] : '자료를 가져오는 중 오류가 발생했습니다.';
       }
     }
-    const result = feed.feedFor({ userId: ctx.user?.id ?? null, tag: ctx.query.get('tag') || '', limit: ctx.query.get('limit') || 60, shuffle: true, seed,hard,offset });
+    const result = feed.feedFor({ userId: ctx.user?.id ?? null, tag: tags, limit: ctx.query.get('limit') || 60, shuffle: true, seed,hard,offset });
     result.collecting = !config.fixture && collection.collecting;
     if (!config.fixture && collector.needsRefresh) result.stale = true;
     if (result.collecting && !result.videos.length) result.notice = '영상을 처음 불러오는 중이에요. 몇 분 걸릴 수 있어요.';

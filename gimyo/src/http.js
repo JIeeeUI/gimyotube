@@ -2,6 +2,7 @@ const { readFile, realpath, stat } = require('node:fs/promises');
 const path = require('node:path');
 
 const messages = {
+  bad_tag: '태그는 한 번에 14개까지 선택할 수 있습니다.',
   tunnel_needs_google_for_admin: '터널에서 운영자를 설정하려면 구글 로그인 설정이 필요합니다.',
   bad_offset: '시작 위치는 0부터 10000까지의 정수로 지정해 주세요.',
   seed_required: '이어서 불러오려면 무작위 순서 식별자가 필요합니다.',
