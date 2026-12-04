@@ -24,6 +24,17 @@ function openDb(file) {
         id INTEGER PRIMARY KEY AUTOINCREMENT, google_sub TEXT UNIQUE, email TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
       );
+      CREATE TABLE IF NOT EXISTS user_hidden_videos (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        video_id TEXT NOT NULL, hidden_at TEXT NOT NULL, PRIMARY KEY(user_id,video_id)
+      );
+      CREATE TABLE IF NOT EXISTS video_reports (
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        video_id TEXT NOT NULL, created_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','dismissed','actioned')),
+        PRIMARY KEY(user_id,video_id)
+      );
+      CREATE INDEX IF NOT EXISTS video_reports_user_date ON video_reports(user_id,created_at);
       CREATE TABLE IF NOT EXISTS sessions (
         token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         expires_at TEXT NOT NULL,

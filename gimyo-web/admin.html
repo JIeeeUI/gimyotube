@@ -63,6 +63,16 @@
           >숨긴 댓글</button>
           <button
             type="button"
+            id="tab-admin-video-reports"
+            class="mypage-tab-btn"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-admin-video-reports"
+            tabindex="-1"
+            data-admin-tab="video-reports"
+          >제보된 영상</button>
+          <button
+            type="button"
             id="tab-admin-hidden-videos"
             class="mypage-tab-btn"
             role="tab"
@@ -107,6 +117,19 @@
             <button type="button" id="admin-reload-hidden-btn" class="secondary-btn">새로고침</button>
           </div>
           <div id="admin-hidden-list" class="admin-card-list"></div>
+        </section>
+
+        <section
+          id="panel-admin-video-reports"
+          class="admin-panel is-hidden"
+          role="tabpanel"
+          aria-labelledby="tab-admin-video-reports"
+        >
+          <div class="admin-panel-toolbar">
+            <h2 id="admin-video-reports-heading" class="section-title">제보된 영상</h2>
+            <button type="button" id="admin-reload-video-reports-btn" class="secondary-btn">새로고침</button>
+          </div>
+          <div id="admin-video-reports-list" class="admin-card-list"></div>
         </section>
 
         <section

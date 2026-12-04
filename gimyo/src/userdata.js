@@ -12,6 +12,9 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
   function videoId(id) {
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{6,20}$/.test(id)) throw new HttpError(400, 'bad_id');
   }
+  function strictVideoId(id) {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(id)) throw new HttpError(400,'bad_video_id');
+  }
   function transaction(work) {
     db.exec('BEGIN');
     try { const result = work(); db.exec('COMMIT'); return result; }
@@ -50,7 +53,30 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
     requireUser(id);
     const bookmarks = db.prepare('SELECT video_id,saved_at FROM bookmarks WHERE user_id=? ORDER BY position,video_id').all(id)
       .map(row=>({videoId:row.video_id,savedAt:row.saved_at,video:feed.videoById(row.video_id)?.video ?? null}));
-    return { bookmarks, ...channelState(id) };
+    const hiddenVideos=db.prepare(`SELECT h.video_id AS videoId,coalesce(v.title,'') AS title,
+      coalesce(v.channel_name,'') AS channelName,h.hidden_at AS hiddenAt
+      FROM user_hidden_videos h LEFT JOIN videos v ON v.id=h.video_id WHERE h.user_id=? ORDER BY h.hidden_at DESC,h.video_id`).all(id);
+    return { bookmarks, hiddenVideos, ...channelState(id) };
+  }
+  function hideVideo(id,video) {
+    requireUser(id);strictVideoId(video);
+    db.prepare('INSERT INTO user_hidden_videos(user_id,video_id,hidden_at) VALUES(?,?,?) ON CONFLICT(user_id,video_id) DO NOTHING').run(id,video,new Date(Number(now())).toISOString());
+  }
+  function unhideVideo(id,video) {
+    requireUser(id);strictVideoId(video);db.prepare('DELETE FROM user_hidden_videos WHERE user_id=? AND video_id=?').run(id,video);
+  }
+  function reportVideo(id,video) {
+    requireUser(id);strictVideoId(video);
+    const time=Number(now()),day=864e5,start=Math.floor((time+9*3600e3)/day)*day-9*3600e3;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if(!db.prepare('SELECT 1 FROM video_reports WHERE user_id=? AND video_id=?').get(id,video)) {
+        const count=db.prepare('SELECT count(*) n FROM video_reports WHERE user_id=? AND created_at>=? AND created_at<?').get(id,new Date(start).toISOString(),new Date(start+day).toISOString()).n;
+        if(count>=30)throw new HttpError(429,'rate_limited');
+        db.prepare('INSERT INTO video_reports(user_id,video_id,created_at) VALUES(?,?,?)').run(id,video,new Date(time).toISOString());
+      }
+      db.exec('COMMIT');
+    }catch(error){db.exec('ROLLBACK');throw error;}
   }
   function addBookmark(id, video) {
     requireUser(id); videoId(video);
@@ -106,10 +132,10 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
   function deleteAccount(id) {
     requireUser(id);
     transaction(()=>{
-      for (const table of ['bookmarks','user_channels','picks','comment_recs','reports','gimyo_comments','sessions']) db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(id);
+      for (const table of ['user_hidden_videos','video_reports','bookmarks','user_channels','picks','comment_recs','reports','gimyo_comments','sessions']) db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(id);
       db.prepare('DELETE FROM users WHERE id=?').run(id);
     });
   }
-  return { state, addBookmark, removeBookmark, reorder, addChannel, removeChannel, block, unblock, resetChannels, deleteAccount };
+  return { state, addBookmark, removeBookmark, reorder, addChannel, removeChannel, block, unblock, resetChannels, deleteAccount,hideVideo,unhideVideo,reportVideo };
 }
 module.exports = { createUserData };

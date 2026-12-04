@@ -20,7 +20,7 @@ const messages = {
   bad_order: '현재 북마크 전체를 중복 없이 보내 주세요.', bad_channel: '채널 이름이나 주소를 입력해 주세요.',
   channel_not_found: '채널을 찾을 수 없습니다.',
   not_candidate: '오늘의 후보 영상이 아닙니다.', already_picked: '오늘은 이미 선택했습니다.',
-  bad_text: '댓글은 링크 없이 1자부터 200자까지 입력해 주세요.', rate_limited: '댓글은 1분에 5개까지 작성할 수 있습니다.',
+  bad_text: '댓글은 링크 없이 1자부터 200자까지 입력해 주세요.', rate_limited: '요청 가능 횟수를 초과했습니다. 나중에 다시 시도해 주세요.',
   already_recommended: '이미 추천한 댓글입니다.', bad_reason: '신고 사유는 100자 이내로 입력해 주세요.',
   admin_only: '운영자만 접근할 수 있습니다.', bad_status: '신고 조회 상태를 확인해 주세요.',
   youtube_not_connected: '실제 유튜브 연결이 설정되지 않았습니다.', youtube_refresh_failed: '유튜브 자료를 수집하지 못했습니다.',

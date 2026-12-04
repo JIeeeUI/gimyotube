@@ -354,17 +354,23 @@ input:focus-visible {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  align-items: start;
 }
 
 .today-card {
+  position: relative;
   min-width: 0;
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 8px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 10px;
+}
+
+.today-card.has-open-menu {
+  z-index: 15;
 }
 
 .today-card.is-slot-a {
@@ -372,7 +378,7 @@ input:focus-visible {
 }
 
 .today-card.is-slot-b {
-  border-top: 2px solid var(--amber);
+  border-top: 2px solid var(--teal);
 }
 
 .today-card.is-picked {
@@ -424,8 +430,8 @@ input:focus-visible {
 }
 
 .thumb-slot-badge.slot-b {
-  background-color: var(--amber);
-  color: var(--amber-ink);
+  background-color: var(--teal);
+  color: var(--teal-ink);
 }
 
 .thumb-picked-badge {
@@ -453,7 +459,7 @@ input:focus-visible {
 
 .today-title {
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text);
   display: -webkit-box;
@@ -472,10 +478,8 @@ input:focus-visible {
 .pick-footer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 7px;
-  border-top: 1px solid var(--border);
-  font-size: 11px;
+  gap: 8px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -498,18 +502,14 @@ input:focus-visible {
 
 .pick-btn {
   width: 100%;
-  background-color: var(--surface-elevated);
-  border: 1px solid var(--teal-strong);
-  border-radius: 7px;
-  padding: 6px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #ccfbf1;
-}
-
-.today-card.is-slot-b .pick-btn:not(:disabled) {
-  border-color: var(--amber);
-  color: #fde68a;
+  min-height: 38px;
+  background-color: var(--teal);
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--teal-ink);
 }
 
 .pick-btn.is-picked {
@@ -520,23 +520,10 @@ input:focus-visible {
 }
 
 .pick-btn:disabled:not(.is-picked) {
-  opacity: 0.45;
+  background-color: var(--surface-elevated);
   border-color: var(--border);
   color: var(--text-muted);
   cursor: default;
-}
-
-.today-sub-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.today-yt-link,
-.today-bookmark-btn {
-  width: 100%;
-  padding: 5px 8px;
-  font-size: 11px;
 }
 
 /* 오늘, 당신의 픽 — 기묘튜브 댓글(시험용, 컴팩트) */
@@ -690,9 +677,11 @@ input:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
+  align-items: start;
 }
 
 .video-card {
+  position: relative;
   min-width: 0;
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -703,9 +692,18 @@ input:focus-visible {
   gap: 10px;
 }
 
-/* 모바일 순서: 썸네일(1) -> 관련 댓글(2) -> 제목·채널·길이(3) -> 태그·버튼(4) */
+.video-card.has-open-menu {
+  z-index: 15;
+}
+
+.card-thumb-wrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
 .video-thumb-btn {
-  order: 1;
+  display: block;
   min-width: 0;
   background: none;
   border: none;
@@ -714,8 +712,43 @@ input:focus-visible {
   text-align: left;
 }
 
+.thumb-time-chips {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: calc(100% - 76px);
+}
+
+.thumb-time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: rgba(11, 16, 22, 0.9);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--amber-bright);
+  white-space: nowrap;
+}
+
+.thumb-time-chip:hover {
+  background-color: rgba(245, 158, 11, 0.22);
+  border-color: var(--amber-bright);
+  color: #fef3c7;
+}
+
+.thumb-clock-svg {
+  flex: 0 0 auto;
+}
+
 .card-comments {
-  order: 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -727,7 +760,6 @@ input:focus-visible {
 }
 
 .video-title-btn {
-  order: 3;
   min-width: 0;
   background: none;
   border: none;
@@ -740,14 +772,216 @@ input:focus-visible {
 }
 
 .video-card-footer {
-  order: 4;
   min-width: 0;
-  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
+}
+
+.card-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.card-yt-primary-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: var(--teal);
+  border: 1px solid var(--teal);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--teal-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.card-yt-primary-btn:hover {
+  background-color: #5eead4;
+  border-color: #5eead4;
+}
+
+/* 오늘의 픽: 주 행동은 '내 픽으로 선택'이라 유튜브 버튼은 외곽선형 */
+.card-yt-primary-btn.is-secondary {
+  background-color: var(--surface-elevated);
+  border-color: var(--teal-strong);
+  color: #ccfbf1;
+}
+
+.card-yt-primary-btn.is-secondary:hover {
+  background-color: var(--surface-hover);
+  border-color: var(--teal);
+}
+
+.card-play-svg {
+  flex: 0 0 auto;
+}
+
+.card-bookmark-icon-btn {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 8px;
+}
+
+.card-more-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.card-more-btn {
+  width: 38px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--text-muted);
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.card-more-btn:hover,
+.card-more-btn[aria-expanded="true"] {
+  border-color: var(--teal);
+  color: var(--text);
+  background-color: var(--surface-hover);
+}
+
+.card-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 25;
+  min-width: 224px;
+  max-width: min(280px, calc(100vw - 32px));
+  background-color: #172230;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.card-menu-item {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.card-menu-item:hover,
+.card-menu-item:focus-visible {
+  background-color: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.card-menu-item.is-danger {
+  color: var(--danger-text);
+}
+
+.card-menu-item.is-danger:hover,
+.card-menu-item.is-danger:focus-visible {
+  background-color: var(--danger-soft);
+  border-color: var(--danger-border);
+}
+
+.card-menu-divider {
+  height: 1px;
+  background-color: var(--border);
+  margin: 3px 4px;
+}
+
+.card-comments-section {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.card-comments-toggle {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.card-comments-toggle:hover .card-comments-toggle-label {
+  color: #ccfbf1;
+}
+
+.card-comments-count {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.card-comments-toggle-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--teal);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.card-comments-chevron {
+  transition: transform 0.15s ease;
+}
+
+.card-comments-toggle.is-expanded .card-comments-chevron {
+  transform: rotate(180deg);
+}
+
+.card-comments-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hidden-video-item-info {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.hidden-video-channel-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .card-comments-heading-row {
@@ -1893,18 +2127,6 @@ input:focus-visible {
     font-size: 13px;
   }
 
-  .today-sub-actions {
-    flex-direction: row;
-    gap: 8px;
-  }
-
-  .today-yt-link,
-  .today-bookmark-btn {
-    flex: 1;
-    padding: 7px 10px;
-    font-size: 12px;
-  }
-
   .pick-comment-form {
     flex-direction: row;
   }
@@ -1950,25 +2172,6 @@ input:focus-visible {
 @media (min-width: 1100px) {
   .video-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  /* PC 카드 순서: 썸네일(1) -> 제목·채널·길이(2) -> 관련 댓글(3) -> 태그·버튼(4) */
-  .video-thumb-btn {
-    order: 1;
-  }
-
-  .video-title-btn {
-    order: 2;
-  }
-
-  .card-comments {
-    order: 3;
-    padding: 8px 9px;
-    gap: 6px;
-  }
-
-  .video-card-footer {
-    order: 4;
   }
 
   /* 영상 상세 결합 화면: 왼쪽 영상 목록 / 오른쪽 플레이어 + 타임라인 + 댓글 */
@@ -2059,10 +2262,32 @@ input:focus-visible {
   margin: 0 0 8px;
 }
 
-.feed-curation-note {
-  margin: -4px 0 10px;
+.feed-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.feed-curation-pill {
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 14px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  max-width: 100%;
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+
+@media (min-width: 600px) {
+  .feed-curation-pill {
+    border-radius: 999px;
+  }
 }
 
 /* 홈 목록 이어서 불러오기 (F1) */
@@ -2511,17 +2736,21 @@ input:focus-visible {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-@media (min-width: 600px) {
+@media (min-width: 700px) {
   .admin-tablist {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 
-/* 운영자 영상 숨기기 버튼 (홈·오늘의 픽) */
-.today-admin-hide-btn {
-  width: 100%;
-  padding: 5px 8px;
-  font-size: 11px;
+/* 접힘 영역 안의 댓글 박스는 접힘 구분선과 겹치지 않게 위 여백·선 제거 */
+.pick-comments-panel > .pick-yt-comments-box,
+.pick-comments-panel > .pick-comments-box {
+  margin-top: 0;
+}
+
+.pick-comments-panel > :first-child {
+  padding-top: 0;
+  border-top: none;
 }
 
 .video-card .admin-hide-confirm,
@@ -2538,6 +2767,52 @@ input:focus-visible {
 .video-card .reset-confirm-actions,
 .today-card .reset-confirm-actions {
   flex-wrap: wrap;
+}
+
+/* 모바일(600px 미만) 2열 오늘의 픽 카드 버튼 줄바꿈 및 좌측 카드 메뉴 화면 내 정렬 */
+@media (max-width: 599px) {
+  .today-card {
+    padding: 10px;
+  }
+
+  .today-card .card-action-row {
+    position: relative;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .today-card .card-yt-primary-btn.is-secondary {
+    flex: 1 0 100%;
+    padding: 6px 8px;
+    min-height: 34px;
+    font-size: 12px;
+  }
+
+  .today-card .card-bookmark-icon-btn {
+    flex: 1 1 auto;
+    width: auto;
+    height: 34px;
+  }
+
+  .today-card .card-more-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .today-card.is-slot-a .card-more-wrap {
+    position: static;
+  }
+
+  .today-card.is-slot-a .card-more-menu {
+    left: 0;
+    right: auto;
+    top: calc(100% + 6px);
+  }
+
+  .today-card .card-comments-toggle {
+    font-size: 11px;
+    gap: 4px;
+  }
 }
 
 /* 맨 위로 버튼 (홈·상세·내 페이지 공용) */

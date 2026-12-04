@@ -82,6 +82,9 @@ function registerUserDataRoutes(router, { userdata }) {
     });
   }
   route('GET','/api/me/state',(ctx,id)=>ctx.json(200,userdata.state(id)));
+  route('POST','/api/me/hidden-videos',(ctx,id)=>{userdata.hideVideo(id,ctx.body?.videoId);ctx.noContent();});
+  route('DELETE','/api/me/hidden-videos/:videoId',(ctx,id)=>{userdata.unhideVideo(id,ctx.params.videoId);ctx.noContent();});
+  route('POST','/api/me/video-reports',(ctx,id)=>{userdata.reportVideo(id,ctx.body?.videoId);ctx.noContent();});
   route('PUT','/api/me/bookmarks/:videoId',(ctx,id)=>{userdata.addBookmark(id,ctx.params.videoId);ctx.noContent();});
   route('DELETE','/api/me/bookmarks/:videoId',(ctx,id)=>{userdata.removeBookmark(id,ctx.params.videoId);ctx.noContent();});
   route('POST','/api/me/bookmarks/order',(ctx,id)=>{userdata.reorder(id,ctx.body?.videoIds);ctx.noContent();});
@@ -117,6 +120,8 @@ function registerAdminRoutes(router, { admin }) {
     router.add(method,path,async ctx=>{adminGuard(ctx);await handler(ctx);});
   }
   route('GET','/api/admin/videos',ctx=>ctx.json(200,{videos:admin.hiddenVideos()}));
+  route('GET','/api/admin/video-reports',ctx=>ctx.json(200,{reports:admin.videoReports(ctx.query.get('status')??'open')}));
+  route('POST','/api/admin/video-reports/:videoId/dismiss',ctx=>{admin.dismissVideoReport(ctx.user.id,ctx.params.videoId);ctx.noContent();});
   route('POST','/api/admin/videos/:id/hide',ctx=>{admin.hideVideo(ctx.user.id,ctx.params.id);ctx.noContent();});
   route('POST','/api/admin/videos/:id/restore',ctx=>{admin.restoreVideo(ctx.user.id,ctx.params.id);ctx.noContent();});
   route('GET','/api/admin/reports',ctx=>ctx.json(200,{reports:admin.reports(ctx.query.get('status') || 'open')}));
