@@ -54,8 +54,11 @@
         <section class="tag-section" aria-label="태그 필터">
           <div id="tag-list" class="tag-list"></div>
           <div id="active-tag-bar" class="active-tag-bar is-hidden">
-            <span id="active-tag-label" class="active-tag-label"></span>
-            <button type="button" id="clear-tag-btn" class="text-action-btn">해제</button>
+            <div class="active-tag-bar-head">
+              <span id="active-tag-label" class="active-tag-label">선택한 태그 · 하나라도 포함</span>
+              <button type="button" id="clear-tag-btn" class="text-action-btn active-tag-clear-btn">전체 해제</button>
+            </div>
+            <div id="active-tag-chips" class="active-tag-chips"></div>
           </div>
         </section>
 

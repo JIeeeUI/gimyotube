@@ -241,18 +241,89 @@ input:focus-visible {
 
 .active-tag-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 8px;
   background-color: var(--surface-elevated);
   border: 1px solid var(--teal-strong);
   border-radius: 9px;
-  padding: 8px 12px;
+  padding: 6px 12px 10px;
   font-size: 13px;
+}
+
+.active-tag-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
 }
 
 .active-tag-label {
   color: #ccfbf1;
   font-weight: 600;
+}
+
+.active-tag-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 8px;
+  margin: -4px -8px -4px 0;
+}
+
+.active-tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.active-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0 0 0 12px;
+  border-radius: 999px;
+  background-color: var(--teal-soft);
+  border: 1px solid var(--teal);
+  color: #ccfbf1;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.active-tag-chip-text {
+  white-space: nowrap;
+}
+
+.active-tag-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -4px 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  color: #ccfbf1;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.active-tag-remove-btn:hover {
+  color: var(--amber-bright);
+}
+
+.empty-state-text {
+  margin: 0 0 10px;
+}
+
+.empty-clear-tags-btn {
+  min-height: 44px;
 }
 
 .text-action-btn {
