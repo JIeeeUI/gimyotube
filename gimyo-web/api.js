@@ -256,6 +256,19 @@
       return request('POST', '/api/admin/videos/' + encodeURIComponent(String(videoId || '')) + '/hide', {
         body: {}
       });
+    },
+    hideVideoForMe: function (videoId) {
+      return request('POST', '/api/me/hidden-videos', {
+        body: { videoId: String(videoId || '') }
+      });
+    },
+    unhideVideoForMe: function (videoId) {
+      return request('DELETE', '/api/me/hidden-videos/' + encodeURIComponent(String(videoId || '')));
+    },
+    reportVideo: function (videoId) {
+      return request('POST', '/api/me/video-reports', {
+        body: { videoId: String(videoId || '') }
+      });
     }
   };
 })();

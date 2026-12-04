@@ -106,6 +106,7 @@ function createAdmin({ db, collector, config, now = Date.now }) {
         hidden_at=excluded.hidden_at,hidden_by=excluded.hidden_by,hidden=1 WHERE hidden_videos.hidden=0`)
         .run(id,video?.title||'',video?.channel_name||'',new Date(Number(now())).toISOString(),user.id);
       log(user,'video_hide',id);
+      db.prepare("UPDATE video_reports SET status='actioned' WHERE video_id=? AND status='open'").run(id);
     });
   }
   function restoreVideo(adminId,value) {
@@ -115,6 +116,17 @@ function createAdmin({ db, collector, config, now = Date.now }) {
   function hiddenVideos() {
     return db.prepare('SELECT video_id AS id,title,channel_name AS channelName,hidden_at AS hiddenAt FROM hidden_videos WHERE hidden=1 ORDER BY hidden_at DESC,video_id').all();
   }
-  return { reports,hide,restore,dismiss,hiddenComments,audit,refresh,hideVideo,restoreVideo,hiddenVideos };
+  function videoReports(status='open') {
+    if(!['open','all'].includes(status))throw new HttpError(400,'bad_status');
+    return db.prepare(`SELECT r.video_id AS videoId,coalesce(v.title,'') AS title,coalesce(v.channel_name,'') AS channelName,
+      count(*) AS count,min(r.created_at) AS firstReportedAt,coalesce(h.hidden,0) AS hidden
+      FROM video_reports r LEFT JOIN videos v ON v.id=r.video_id LEFT JOIN hidden_videos h ON h.video_id=r.video_id
+      ${status==='open'?"WHERE r.status='open'":''} GROUP BY r.video_id ORDER BY count DESC,firstReportedAt,r.video_id`).all().map(r=>({...r,hidden:Boolean(r.hidden)}));
+  }
+  function dismissVideoReport(adminId,value) {
+    const user=actor(adminId),id=videoId(value);
+    transaction(()=>{db.prepare("UPDATE video_reports SET status='dismissed' WHERE video_id=? AND status='open'").run(id);log(user,'video_report_dismiss',id);});
+  }
+  return { reports,hide,restore,dismiss,hiddenComments,audit,refresh,hideVideo,restoreVideo,hiddenVideos,videoReports,dismissVideoReport };
 }
 module.exports = { adminGuard,createAdmin };

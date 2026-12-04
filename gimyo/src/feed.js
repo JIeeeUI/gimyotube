@@ -67,6 +67,7 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
   }
   function visibleRows(userId = null, hard) {
     const own = userId === null ? [] : db.prepare('SELECT key,name,blocked,removed FROM user_channels WHERE user_id=?').all(userId);
+    const hidden=new Set(userId===null?[]:db.prepare('SELECT video_id FROM user_hidden_videos WHERE user_id=?').all(userId).map(r=>r.video_id));
     const defaults = new Set(defaultChannels.map(normalized));
     if (!fixture) for (const input of defaultChannels) {
       const mapped = db.prepare('SELECT channel_id FROM default_channels WHERE input=?').get(input);
@@ -74,6 +75,7 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
     }
     const matches = (setting, row) => [setting.key, setting.name].some(value => normalized(value) === normalized(row.channel_id) || normalized(value) === normalized(row.channel_name));
     return db.prepare('SELECT * FROM videos WHERE made_for_kids=0 ORDER BY published_at DESC,id').all().filter(row => {
+      if(hidden.has(row.id))return false;
       if (!discoveryEligible(row)) return false;
       if (hard === false && !offVisible(row)) return false;
       if (!eligible(row) || own.some(s => (s.blocked || s.removed) && matches(s, row))) return false;

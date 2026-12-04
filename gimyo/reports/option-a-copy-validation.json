@@ -1,5 +1,5 @@
 {
-  "copy": "C:\\Users\\User\\AppData\\Local\\Temp\\gimyo-option-a-A9iT1O\\boot.db",
+  "copy": "%TEMP%\\gimyo-option-a-A9iT1O\\boot.db",
   "snapshot": 1796176053119,
   "total": 563,
   "excluded": {
@@ -467,7 +467,7 @@
     },
     "apply": {
       "updated": 563,
-      "backup": "C:\\Users\\User\\AppData\\Local\\Temp\\gimyo-option-a-A9iT1O\\boot.db.bak-2026-12-03T09-19-59-060Z"
+      "backup": "%TEMP%\\gimyo-option-a-A9iT1O\\boot.db.bak-2026-12-03T09-19-59-060Z"
     }
   },
   "changedFiles": [

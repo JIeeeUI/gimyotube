@@ -80,11 +80,11 @@
         </section>
 
         <section class="feed-section" aria-label="기묘튜브 영상">
-          <div class="section-head">
+          <div class="section-head feed-section-head">
             <h2 id="feed-heading" class="section-title">기묘튜브 영상</h2>
+            <p id="feed-curation-note" class="feed-curation-pill">일상·일반 게임 영상이 올라올 수 있어요. 관리자에게 제보해 주시면 해당 영상을 제외해 드려요.</p>
             <span id="feed-mode-badge" class="sample-mini-badge is-hidden">샘플 데이터</span>
           </div>
-          <p id="feed-curation-note" class="section-note feed-curation-note">일상·일반 게임 영상이 올라올 수 있어요. 관리자에게 제보해 주시면 해당 영상을 제외해 드려요.</p>
           <p id="feed-status-notice" class="playback-notice is-hidden" role="status" aria-live="polite"></p>
           <div id="home-video-list" class="video-grid"></div>
           <div id="feed-load-more-sentinel" class="feed-load-more-sentinel" aria-hidden="true"></div>
@@ -379,6 +379,11 @@
                     <button type="submit" class="amber-outline-btn">숨기기</button>
                   </form>
                   <ul id="blocked-channels-list" class="channel-list"></ul>
+                </section>
+
+                <section class="settings-card" aria-label="숨긴 영상">
+                  <h3 class="settings-heading">숨긴 영상</h3>
+                  <ul id="hidden-videos-list" class="channel-list"></ul>
                 </section>
               </div>
 

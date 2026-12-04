@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var ADMIN_TABS = ['reports', 'hidden', 'hidden-videos', 'audit'];
+  var ADMIN_TABS = ['reports', 'hidden', 'video-reports', 'hidden-videos', 'audit'];
   var MUTATING_METHODS = {
     POST: true,
     PUT: true,
@@ -16,7 +16,8 @@
     dismiss: '신고 기각 (dismiss)',
     refresh: '영상 수집 (refresh)',
     video_hide: '영상 숨김 (video_hide)',
-    video_restore: '영상 복원 (video_restore)'
+    video_restore: '영상 복원 (video_restore)',
+    video_report_dismiss: '영상 제보 기각 (video_report_dismiss)'
   };
 
   var state = {
@@ -30,6 +31,9 @@
     hiddenComments: [],
     hiddenLoading: false,
     hiddenError: null,
+    videoReports: [],
+    videoReportsLoading: false,
+    videoReportsError: null,
     hiddenVideos: [],
     hiddenVideosLoading: false,
     hiddenVideosError: null,
@@ -61,6 +65,11 @@
     hiddenHeading: document.getElementById('admin-hidden-heading'),
     reloadHiddenBtn: document.getElementById('admin-reload-hidden-btn'),
     hiddenList: document.getElementById('admin-hidden-list'),
+
+    panelVideoReports: document.getElementById('panel-admin-video-reports'),
+    videoReportsHeading: document.getElementById('admin-video-reports-heading'),
+    reloadVideoReportsBtn: document.getElementById('admin-reload-video-reports-btn'),
+    videoReportsList: document.getElementById('admin-video-reports-list'),
 
     panelHiddenVideos: document.getElementById('panel-admin-hidden-videos'),
     hiddenVideosHeading: document.getElementById('admin-hidden-videos-heading'),
@@ -235,10 +244,12 @@
     state.authorized = false;
     state.reports = [];
     state.hiddenComments = [];
+    state.videoReports = [];
     state.hiddenVideos = [];
     state.auditLogs = [];
     clearElement(els.reportsList);
     clearElement(els.hiddenList);
+    clearElement(els.videoReportsList);
     clearElement(els.hiddenVideosList);
     clearElement(els.auditList);
 
@@ -365,6 +376,32 @@
     );
   }
 
+  function loadVideoReports() {
+    state.videoReportsLoading = true;
+    state.videoReportsError = null;
+    renderVideoReportsTab();
+
+    return adminRequest('GET', '/api/admin/video-reports?status=open').then(
+      function (res) {
+        var list = Array.isArray(res)
+          ? res
+          : (res && Array.isArray(res.reports) ? res.reports : []);
+        state.videoReports = list;
+        state.videoReportsLoading = false;
+        state.videoReportsError = null;
+        renderVideoReportsTab();
+      },
+      function (err) {
+        if (handlePossibleAuthError(err)) {
+          return;
+        }
+        state.videoReportsLoading = false;
+        state.videoReportsError = err && err.message ? err.message : '제보된 영상을 불러오지 못했어요.';
+        renderVideoReportsTab();
+      }
+    );
+  }
+
   function loadHiddenVideos() {
     state.hiddenVideosLoading = true;
     state.hiddenVideosError = null;
@@ -424,6 +461,9 @@
     if (state.activeTab === 'hidden') {
       return loadHiddenComments();
     }
+    if (state.activeTab === 'video-reports') {
+      return loadVideoReports();
+    }
     if (state.activeTab === 'hidden-videos') {
       return loadHiddenVideos();
     }
@@ -477,6 +517,48 @@
           return;
         }
         setStatusMessage(err && err.message ? err.message : '댓글을 복원하지 못했어요.', true);
+      }
+    );
+  }
+
+  function executeHideReportedVideo(videoId, triggerBtn) {
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+    }
+    adminRequest('POST', '/api/admin/videos/' + encodeURIComponent(String(videoId)) + '/hide', {}).then(
+      function () {
+        setStatusMessage('영상을 모두에게 숨겼어요.', false);
+        return Promise.all([loadVideoReports(), loadHiddenVideos(), loadAuditLogs()]);
+      },
+      function (err) {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+        }
+        if (handlePossibleAuthError(err)) {
+          return;
+        }
+        setStatusMessage(err && err.message ? err.message : '영상을 숨기지 못했어요.', true);
+      }
+    );
+  }
+
+  function executeDismissVideoReport(videoId, triggerBtn) {
+    if (triggerBtn) {
+      triggerBtn.disabled = true;
+    }
+    adminRequest('POST', '/api/admin/video-reports/' + encodeURIComponent(String(videoId)) + '/dismiss', {}).then(
+      function () {
+        setStatusMessage('영상 제보를 기각했어요.', false);
+        return Promise.all([loadVideoReports(), loadAuditLogs()]);
+      },
+      function (err) {
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+        }
+        if (handlePossibleAuthError(err)) {
+          return;
+        }
+        setStatusMessage(err && err.message ? err.message : '영상 제보를 기각하지 못했어요.', true);
       }
     );
   }
@@ -848,6 +930,118 @@
     });
   }
 
+  function renderVideoReportsTab() {
+    if (!state.authorized) {
+      return;
+    }
+    els.videoReportsHeading.textContent = '제보된 영상 (' + state.videoReports.length + '건)';
+    clearElement(els.videoReportsList);
+
+    if (state.videoReportsError) {
+      els.videoReportsList.appendChild(createErrorBox(state.videoReportsError, loadVideoReports));
+      return;
+    }
+
+    if (state.videoReportsLoading && state.videoReports.length === 0) {
+      var loading = document.createElement('div');
+      loading.className = 'empty-state';
+      loading.textContent = '제보된 영상을 불러오는 중이에요...';
+      els.videoReportsList.appendChild(loading);
+      return;
+    }
+
+    if (state.videoReports.length === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.textContent = '열린 영상 제보가 없어요.';
+      els.videoReportsList.appendChild(empty);
+      return;
+    }
+
+    state.videoReports.forEach(function (report) {
+      var videoId = String(report.videoId || '');
+      var card = document.createElement('article');
+      card.className = 'admin-item-card';
+      card.setAttribute('data-video-report-id', videoId);
+
+      var head = document.createElement('div');
+      head.className = 'admin-item-head';
+
+      var badgesWrap = document.createElement('div');
+      badgesWrap.className = 'admin-badges';
+
+      var countBadge = document.createElement('span');
+      countBadge.className = 'admin-badge is-count';
+      var countNum = typeof report.count === 'number' && isFinite(report.count) ? report.count : 0;
+      countBadge.textContent = '제보 ' + countNum + '건';
+      badgesWrap.appendChild(countBadge);
+
+      if (report.hidden) {
+        var hiddenBadge = createHiddenByBadge('admin', true);
+        if (hiddenBadge) {
+          badgesWrap.appendChild(hiddenBadge);
+        }
+      }
+      head.appendChild(badgesWrap);
+
+      var timeSpan = document.createElement('span');
+      timeSpan.className = 'admin-meta-time';
+      timeSpan.textContent = '최초 제보: ' + formatKstDateTime(report.firstReportedAt);
+      head.appendChild(timeSpan);
+
+      card.appendChild(head);
+
+      var titleP = document.createElement('p');
+      titleP.className = 'admin-comment-body';
+      titleP.textContent = String(report.title || '삭제된 영상');
+      card.appendChild(titleP);
+
+      var metaRow = document.createElement('div');
+      metaRow.className = 'admin-meta-row';
+
+      var chSpan = document.createElement('span');
+      chSpan.textContent = '채널: ' + String(report.channelName || '-');
+      metaRow.appendChild(chSpan);
+
+      var dot = document.createElement('span');
+      dot.setAttribute('aria-hidden', 'true');
+      dot.textContent = '·';
+      metaRow.appendChild(dot);
+
+      var vidSpan = document.createElement('span');
+      vidSpan.textContent = '영상 ID: ' + (videoId || '-');
+      metaRow.appendChild(vidSpan);
+
+      card.appendChild(metaRow);
+
+      var actionsRow = document.createElement('div');
+      actionsRow.className = 'admin-item-actions';
+
+      var hideBtn = document.createElement('button');
+      hideBtn.type = 'button';
+      hideBtn.className = 'danger-outline-btn';
+      hideBtn.textContent = '모두에게 숨기기';
+      hideBtn.setAttribute('data-action', 'hide-reported-video');
+      hideBtn.addEventListener('click', function () {
+        executeHideReportedVideo(videoId, hideBtn);
+      });
+      actionsRow.appendChild(hideBtn);
+
+      var dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'secondary-btn';
+      dismissBtn.textContent = '기각';
+      dismissBtn.setAttribute('data-action', 'dismiss-video-report');
+      dismissBtn.addEventListener('click', function () {
+        executeDismissVideoReport(videoId, dismissBtn);
+      });
+      actionsRow.appendChild(dismissBtn);
+
+      card.appendChild(actionsRow);
+      els.videoReportsList.appendChild(card);
+    });
+  }
+
   function renderHiddenVideosTab() {
     if (!state.authorized) {
       return;
@@ -1040,6 +1234,7 @@
 
     els.panelReports.classList.toggle('is-hidden', nextTab !== 'reports');
     els.panelHidden.classList.toggle('is-hidden', nextTab !== 'hidden');
+    els.panelVideoReports.classList.toggle('is-hidden', nextTab !== 'video-reports');
     els.panelHiddenVideos.classList.toggle('is-hidden', nextTab !== 'hidden-videos');
     els.panelAudit.classList.toggle('is-hidden', nextTab !== 'audit');
 
@@ -1106,6 +1301,7 @@
   els.refreshBtn.addEventListener('click', handleRefreshVideos);
   els.reloadReportsBtn.addEventListener('click', loadReports);
   els.reloadHiddenBtn.addEventListener('click', loadHiddenComments);
+  els.reloadVideoReportsBtn.addEventListener('click', loadVideoReports);
   els.reloadHiddenVideosBtn.addEventListener('click', loadHiddenVideos);
   els.reloadAuditBtn.addEventListener('click', loadAuditLogs);
 
