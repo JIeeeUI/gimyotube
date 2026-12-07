@@ -20,7 +20,7 @@ function seed(db, { id = 'live01', channel = 'default', kids = 0, age = 0, fixtu
     .run(id, channel, channel, '폐가 AI', 600, new Date(now).toISOString(), kids, 1, new Date(now - age).toISOString(), fixture, '["#폐가","AI"]');
 }
 
-test('P3 feed searches standard tags exactly rather than raw tags or title fragments',t=>{const db=dbFor(t);seed(db);const f=createFeed({db,defaultChannels:['default'],now:()=>now});assert.equal(f.feedFor({tag:'폐가'}).videos.length,0);assert.equal(f.feedFor({tag:'#흉 가 체 험'}).videos.length,1);assert.deepEqual(f.videoById('live01').video.tags,['AI','흉가체험']);});
+test('P3 feed searches standard tags exactly rather than raw tags or title fragments',t=>{const db=dbFor(t);seed(db);db.prepare('UPDATE videos SET title=?').run('폐가 AI 심령');const f=createFeed({db,defaultChannels:['default'],now:()=>now});assert.equal(f.feedFor({tag:'폐가'}).videos.length,0);assert.equal(f.feedFor({tag:'#흉 가 체 험'}).videos.length,1);assert.deepEqual(f.videoById('live01').video.tags,['AI','흉가체험']);});
 
 test('fixture source copies 13 videos, preserves real IDs and excludes two unsafe videos', t => {
   const db = dbFor(t); const defaults = loadFixtures(db, { now: () => now });
@@ -35,8 +35,8 @@ test('fixture source copies 13 videos, preserves real IDs and excludes two unsaf
 test('tag search handles hash prefix and case, with bounded limits', t => {
   const db = dbFor(t); const defaults = loadFixtures(db, { now: () => now });
   const f = createFeed({ db, defaultChannels: defaults, fixture: true, now: () => now });
-  assert.deepEqual(f.feedFor({ tag: '흉가체험' }).videos, f.feedFor({ tag: '#흉가체험' }).videos);
-  assert.ok(f.feedFor({ tag: '흉가체험' }).videos.length > 0);
+  assert.deepEqual(f.feedFor({ tag: '미스터리' }).videos, f.feedFor({ tag: '#미 스 터 리' }).videos);
+  assert.ok(f.feedFor({ tag: '미스터리' }).videos.length > 0);
   assert.deepEqual(f.feedFor({ tag: 'ai' }).videos, f.feedFor({ tag: 'AI' }).videos);
   assert.equal(f.feedFor({ limit: '2' }).videos.length, 2);
   assert.ok(f.feedFor({ tag: 'no match' }).videos.length === 0);
