@@ -1,0 +1,51 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {loadConfig}=require('../src/config');
+const {hostGuard,csrfGuard}=require('../src/http');
+
+test('public hosting is opt-in and accepts only configured exact hosts',()=>{
+  assert.deepEqual(loadConfig({}).allowedHosts,[]);
+  const config=loadConfig({ALLOWED_HOSTS:'example.com,www.example.com',GOOGLE_CLIENT_ID:'fake-client'});
+  assert.deepEqual(config.allowedHosts,['example.com','www.example.com']);
+  assert.doesNotThrow(()=>hostGuard({headers:{host:'example.com'}},config));
+  assert.throws(()=>hostGuard({headers:{host:'evil.example.com'}},config),e=>e.code==='bad_host');
+  assert.doesNotThrow(()=>csrfGuard({method:'POST',headers:{host:'example.com',origin:'https://example.com','x-forwarded-proto':'https','x-gimyo':'1'}},config));
+});
+test('public host configuration rejects unsafe syntax and unsafe authentication without exposing values',()=>{
+  for(const value of ['*','*.example.com',' example.com','example.com ','example.com,,www.example.com','example.com,','EXAMPLE.COM','example.com:443','https://example.com','example.com/path','example.com\n','-example.com','example..com']){
+    assert.throws(()=>loadConfig({ALLOWED_HOSTS:value,GOOGLE_CLIENT_ID:'fake-client'}),e=>!e.message.includes(value)&&/[가-힣]/.test(e.message));
+  }
+  for(const env of [{ALLOWED_HOSTS:'example.com'},{ALLOWED_HOSTS:'example.com',GOOGLE_CLIENT_ID:'fake-client',DEV_LOGIN:'1'}])assert.throws(()=>loadConfig(env));
+  assert.deepEqual(loadConfig({ALLOWED_HOSTS:''}).allowedHosts,[]);
+});
+test('public HTTPS origin requires exact host and exact forwarded protocol, retaining local and tunnel behavior',()=>{
+  const options={allowedHosts:['example.com']};
+  for(const proto of [undefined,'http','HTTPS','https,http'])assert.throws(()=>csrfGuard({method:'POST',headers:{host:'example.com',origin:'https://example.com','x-gimyo':'1','x-forwarded-proto':proto}},options),e=>e.code==='csrf');
+  for(const origin of ['https://evil.com','https://example.com:443'])assert.throws(()=>csrfGuard({method:'POST',headers:{host:'example.com',origin,'x-gimyo':'1','x-forwarded-proto':'https'}},options));
+  for(const host of ['example.com:443','EXAMPLE.COM','evil.com'])assert.throws(()=>hostGuard({headers:{host}},options));
+  assert.throws(()=>hostGuard({headers:{host:'example.com'}}));
+  for(const host of ['localhost','127.0.0.1:1234']){assert.doesNotThrow(()=>hostGuard({headers:{host}},options));assert.doesNotThrow(()=>csrfGuard({method:'POST',headers:{host,origin:'http://'+host,'x-gimyo':'1'}},options));}
+  assert.doesNotThrow(()=>hostGuard({headers:{host:'test.trycloudflare.com'}},{tunnelMode:true}));
+});
+test('public HTTP wiring preserves cookies and rejects every proxied admin path including empty headers',async t=>{
+  const {createApp}=require('../server'),{openDb}=require('../src/db'),http=require('node:http');
+  const db=openDb(':memory:');db.exec("INSERT INTO users(id,email,google_sub) VALUES(1,'ordinary@test.test','one'),(2,'admin@test.test','two')");
+  const config=loadConfig({ALLOWED_HOSTS:'example.com',GOOGLE_CLIENT_ID:'fake-client',ADMIN_EMAILS:'admin@test.test',DB_PATH:':memory:',PORT:'0',FIXTURE:'1'});
+  const app=createApp(config,{db,fetchImpl:async()=>{throw Error('network forbidden');},auth:{isAdminEmail:email=>email==='admin@test.test',loginGoogle:async credential=>({id:credential==='admin'?2:1,email:credential==='admin'?'admin@test.test':'ordinary@test.test'})}});
+  await new Promise(r=>app.listen(0,'127.0.0.1',r));const port=app.address().port;
+  function req(path,headers={},method='GET',body){return new Promise((resolve,reject)=>{const request=http.request({hostname:'127.0.0.1',port,path,method,headers:{Host:'example.com','Content-Type':'application/json',...headers}},res=>{let text='';res.setEncoding('utf8');res.on('data',s=>text+=s);res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,text}));});request.on('error',reject);request.end(body===undefined?undefined:JSON.stringify(body));});}
+  t.after(async()=>{await new Promise(r=>app.close(r));await assert.rejects(req('/api/config'));db.close();});
+  assert.equal((await req('/api/config')).status,200);
+  assert.equal((await req('/api/config',{Host:'evil.com'})).status,403);
+  const https={'X-Gimyo':'1',Origin:'https://example.com','X-Forwarded-Proto':'https','X-Forwarded-For':'192.0.2.1'};
+  const ordinary=await req('/api/auth/google',https,'POST',{credential:'ordinary'});assert.equal(ordinary.status,200);const cookie=ordinary.headers['set-cookie'][0];
+  for(const part of ['HttpOnly','SameSite=Lax','Path=/','Secure','Max-Age=604800'])assert.ok(cookie.includes(part));
+  const admin=await req('/api/auth/google',https,'POST',{credential:'admin'});assert.equal(admin.status,200);const adminCookie=admin.headers['set-cookie'][0];assert.match(adminCookie,/Secure/);assert.doesNotMatch(adminCookie,/Max-Age/);
+  for(const name of ['cf-connecting-ip','cf-ray','x-forwarded-for','x-forwarded-host','forwarded'])for(const path of ['/admin.html','/admin.js','/api/admin/audit']){
+    const res=await req(path,{Cookie:adminCookie.split(';')[0],[name]:''});assert.equal(res.status,403);assert.equal(JSON.parse(res.text).error.code,'admin_only');
+  }
+  for(const path of ['/admin.html','/admin.js','/api/admin/audit'])assert.equal((await req(path,{Cookie:adminCookie.split(';')[0]})).status,403);
+  assert.equal((await req('/api/admin/audit',{Host:'localhost',Cookie:adminCookie.split(';')[0]})).status,200);
+  const local=await req('/api/auth/google',{Host:'localhost','X-Gimyo':'1','X-Forwarded-Proto':'https'},'POST',{credential:'ordinary'});assert.doesNotMatch(local.headers['set-cookie'][0],/Secure/);
+  const logout=await req('/api/auth/logout',{...https,Cookie:cookie.split(';')[0]},'POST');assert.match(logout.headers['set-cookie'][0],/Max-Age=0.*Secure/);
+});

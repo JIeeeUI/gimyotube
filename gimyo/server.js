@@ -36,7 +36,7 @@ function createApp(config, deps = {}) {
     await (deps.deleteAccount || userdata.deleteAccount)(userId);
     comments.forget(userId);
   }
-  registerAuthRoutes(router, { db, sessions, auth, deleteAccount, secureCookie: req => config.tunnelMode && req.headers['x-forwarded-proto']==='https' });
+  registerAuthRoutes(router, { db, sessions, auth, deleteAccount, secureCookie: req => (config.tunnelMode || (config.allowedHosts || []).includes(req.headers.host)) && req.headers['x-forwarded-proto']==='https' });
   registerUserDataRoutes(router, { userdata });
   registerFeedRoutes(router, { config, collector, collection, feed });
   const admin = createAdmin({ db, collector:{refresh:collection.refresh}, config, now: deps.now });
@@ -47,7 +47,7 @@ function createApp(config, deps = {}) {
     const row = db.prepare('SELECT id,email,google_sub FROM users WHERE id=?').get(session.userId);
     return row ? { id: row.id, email: row.email, isAdmin: auth.isAdminEmail(row.email) && (!config.googleClientId || row.google_sub !== null) } : null;
   }
-  const server = http.createServer((req, res) => router.handle(req, res, { webDir: config.webDir, resolveUser, guardAdmin: adminGuard, tunnelMode: config.tunnelMode }));
+  const server = http.createServer((req, res) => router.handle(req, res, { webDir: config.webDir, resolveUser, guardAdmin: adminGuard, tunnelMode: config.tunnelMode, allowedHosts: config.allowedHosts }));
   if (config.tunnelMode) server.once('listening',()=>console.warn('시험용 로그인이 외부에 열려 있어요. 아는 사람에게만 주소를 알려 주세요.'));
   server.db = db;
   server.router = router;
