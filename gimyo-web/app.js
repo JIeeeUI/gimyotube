@@ -198,6 +198,58 @@
     return m + ':' + pad(s);
   }
 
+  function formatViewCount(viewCount) {
+    if (typeof viewCount !== 'number' || !isFinite(viewCount) || viewCount < 0) {
+      return '';
+    }
+    var n = Math.floor(viewCount);
+    if (n < 10000) {
+      return '조회수 ' + n.toLocaleString('ko-KR') + '회';
+    }
+    if (n < 100000000) {
+      var man = Math.floor(n / 1000) / 10;
+      var manText = man % 1 === 0 ? String(man) : man.toFixed(1);
+      return '조회수 ' + manText + '만회';
+    }
+    var eok = Math.floor(n / 10000000) / 10;
+    var eokText = eok % 1 === 0 ? String(eok) : eok.toFixed(1);
+    return '조회수 ' + eokText + '억회';
+  }
+
+  function formatRelativePublishedDate(publishedAt) {
+    if (typeof publishedAt !== 'string' || !publishedAt.trim()) {
+      return null;
+    }
+    var ms = Date.parse(publishedAt);
+    if (!isFinite(ms)) {
+      return null;
+    }
+    var KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+    var DAY_MS = 24 * 60 * 60 * 1000;
+    var pubKst = new Date(ms + KST_OFFSET_MS);
+    var pad = function (v) { return v < 10 ? '0' + v : String(v); };
+    var exactTitle = pubKst.getUTCFullYear() + '.' + pad(pubKst.getUTCMonth() + 1) + '.' + pad(pubKst.getUTCDate()) + ' 게시';
+    var pubDay = Math.floor((ms + KST_OFFSET_MS) / DAY_MS);
+    var nowDay = Math.floor((Date.now() + KST_OFFSET_MS) / DAY_MS);
+    var diffDays = Math.max(0, nowDay - pubDay);
+    var label;
+    if (diffDays === 0) {
+      label = '오늘';
+    } else if (diffDays < 7) {
+      label = diffDays + '일 전';
+    } else if (diffDays < 30) {
+      label = Math.floor(diffDays / 7) + '주 전';
+    } else if (diffDays < 365) {
+      label = Math.max(1, Math.min(11, Math.floor(diffDays / 30))) + '개월 전';
+    } else {
+      label = Math.floor(diffDays / 365) + '년 전';
+    }
+    return {
+      text: label,
+      title: exactTitle
+    };
+  }
+
   function getEarliestCommentSecond(comment) {
     var links = comment && Array.isArray(comment.timeLinks) ? comment.timeLinks : [];
     var earliestSec = null;
@@ -303,6 +355,9 @@
       channel: channelName,
       durationSec: durationSec,
       duration: formatSecondsToTime(durationSec),
+      viewCount: (typeof raw.viewCount === 'number' && isFinite(raw.viewCount) && raw.viewCount >= 0)
+        ? Math.floor(raw.viewCount)
+        : null,
       publishedAt: typeof raw.publishedAt === 'string' ? raw.publishedAt : null,
       tags: tags,
       comments: comments,
@@ -2682,16 +2737,53 @@
     return btn;
   }
 
-  function createCardPrimaryYouTubeLink(video) {
+  function createCardWatchPrimaryButton(video) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'card-watch-primary-btn';
+    btn.appendChild(createPlayTriangleSvgElement());
+    var txt = document.createElement('span');
+    txt.textContent = '바로 보기';
+    btn.appendChild(txt);
+    btn.addEventListener('click', function () {
+      openDetail(video.id, '00:00', { source: 'home' });
+    });
+    return btn;
+  }
+
+  function createCardWatchIconButton(video) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'card-watch-icon-btn card-icon-action-btn';
+    btn.setAttribute('aria-label', '바로 보기');
+    btn.title = '바로 보기';
+    btn.setAttribute('data-tooltip', '바로 보기');
+    btn.appendChild(createPlayTriangleSvgElement());
+    var txt = document.createElement('span');
+    txt.className = 'card-icon-sr-label';
+    txt.textContent = '바로 보기';
+    btn.appendChild(txt);
+    btn.addEventListener('click', function () {
+      openDetail(video.id, '00:00', { source: 'home' });
+    });
+    return btn;
+  }
+
+  function createCardYouTubeIconLink(video) {
     var a = document.createElement('a');
-    a.className = 'card-yt-primary-btn';
+    a.className = 'card-yt-primary-btn is-secondary card-yt-icon-btn card-icon-action-btn';
     a.href = buildYouTubeUrl(video, '00:00');
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
+    a.setAttribute('aria-label', '유튜브에서 보기 (새 창)');
+    a.title = '유튜브에서 보기 (새 창)';
+    a.setAttribute('data-tooltip', '유튜브에서 보기 (새 창)');
     a.appendChild(createPlayTriangleSvgElement());
     var txt = document.createElement('span');
+    txt.className = 'card-icon-sr-label';
     txt.textContent = '유튜브에서 보기';
     a.appendChild(txt);
+    a.appendChild(createExternalArrowSvgElement());
     return a;
   }
 
@@ -3602,19 +3694,12 @@
         selectTodayPick(video.id);
       });
 
-      // A안: [내 픽으로 선택(주)] + [유튜브 아이콘(▶↗)] + [북마크 아이콘] + [⋯] 한 줄 구성
+      // [내 픽으로 선택(주)] + [▶ 바로 보기 아이콘] + [▶↗ 유튜브 아이콘] + [북마크 아이콘] + [⋯]
       var actionRow = document.createElement('div');
       actionRow.className = 'card-action-row';
       actionRow.appendChild(pickBtn);
-
-      var ytLink = createCardPrimaryYouTubeLink(video);
-      ytLink.classList.add('is-secondary');
-      ytLink.setAttribute('aria-label', '유튜브에서 보기 (새 창)');
-      ytLink.title = '유튜브에서 보기 (새 창)';
-      ytLink.setAttribute('data-tooltip', '유튜브에서 보기 (새 창)');
-      ytLink.appendChild(createExternalArrowSvgElement());
-      actionRow.appendChild(ytLink);
-
+      actionRow.appendChild(createCardWatchIconButton(video));
+      actionRow.appendChild(createCardYouTubeIconLink(video));
       actionRow.appendChild(createBookmarkIconButton(video.id));
       actionRow.appendChild(createCardOverflowMenu(video, card, 'pick'));
       actions.appendChild(actionRow);
@@ -3899,19 +3984,51 @@
 
     var meta = document.createElement('div');
     meta.className = 'video-card-meta';
+
+    var channelLine = document.createElement('div');
+    channelLine.className = 'video-card-channel-line';
     var chSpan = document.createElement('span');
     chSpan.className = 'video-card-channel';
     chSpan.textContent = video.channelName;
     chSpan.title = video.channelName;
-    var dot = document.createElement('span');
-    dot.setAttribute('aria-hidden', 'true');
-    dot.textContent = '·';
-    var durSpan = document.createElement('span');
-    durSpan.className = 'video-card-duration-meta';
-    durSpan.textContent = '길이 ' + video.duration;
-    meta.appendChild(chSpan);
-    meta.appendChild(dot);
-    meta.appendChild(durSpan);
+    channelLine.appendChild(chSpan);
+    meta.appendChild(channelLine);
+
+    var statsLine = document.createElement('div');
+    statsLine.className = 'video-card-stats-line';
+    var statItems = [];
+    if (video.duration) {
+      var durSpan = document.createElement('span');
+      durSpan.className = 'video-card-duration-meta';
+      durSpan.textContent = video.duration;
+      statItems.push(durSpan);
+    }
+    var viewText = formatViewCount(video.viewCount);
+    if (viewText) {
+      var viewSpan = document.createElement('span');
+      viewSpan.className = 'video-card-views';
+      viewSpan.textContent = viewText;
+      statItems.push(viewSpan);
+    }
+    var relDate = formatRelativePublishedDate(video.publishedAt);
+    if (relDate) {
+      var dateSpan = document.createElement('span');
+      dateSpan.className = 'video-card-date';
+      dateSpan.textContent = relDate.text;
+      dateSpan.title = relDate.title;
+      statItems.push(dateSpan);
+    }
+    statItems.forEach(function (el, idx) {
+      if (idx > 0) {
+        var dot = document.createElement('span');
+        dot.className = 'video-card-meta-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = '·';
+        statsLine.appendChild(dot);
+      }
+      statsLine.appendChild(el);
+    });
+    meta.appendChild(statsLine);
     titleBtn.appendChild(meta);
     card.appendChild(titleBtn);
 
@@ -3937,10 +4054,11 @@
     }
     card.appendChild(miniTags);
 
-    // 4. 버튼 줄: ▶ 유튜브에서 보기 (주 버튼) + 북마크 아이콘 + ⋯ 메뉴
+    // 4. 버튼 줄: ▶ 바로 보기 (주 버튼) + ▶↗ 유튜브 아이콘 + 북마크 아이콘 + ⋯ 메뉴
     var actionRow = document.createElement('div');
     actionRow.className = 'card-action-row';
-    actionRow.appendChild(createCardPrimaryYouTubeLink(video));
+    actionRow.appendChild(createCardWatchPrimaryButton(video));
+    actionRow.appendChild(createCardYouTubeIconLink(video));
     actionRow.appendChild(createBookmarkIconButton(video.id));
     actionRow.appendChild(createCardOverflowMenu(video, card));
     card.appendChild(actionRow);

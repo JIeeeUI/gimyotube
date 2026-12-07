@@ -1,7 +1,8 @@
 const { randomBytes, createHash } = require('node:crypto');
 const hash = token => createHash('sha256').update(token).digest('hex');
+const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
-function createSessions(db, { now = Date.now, ttlMs = 7 * 864e5 } = {}) {
+function createSessions(db, { now = Date.now, ttlMs = SESSION_TTL_SECONDS * 1000 } = {}) {
   function destroy(token) {
     if (typeof token === 'string') db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(token));
   }
@@ -30,7 +31,7 @@ function parseCookie(header, name) {
   try { return decodeURIComponent(matches[0].slice(matches[0].indexOf('=') + 1)); }
   catch { return null; }
 }
-function sessionCookie(token, { clear = false, secure = false } = {}) {
-  return `gimyo_sid=${clear ? '' : encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/${clear ? '; Max-Age=0' : ''}${secure ? '; Secure' : ''}`;
+function sessionCookie(token, { clear = false, secure = false, isAdmin = false } = {}) {
+  return `gimyo_sid=${clear ? '' : encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/${clear ? '; Max-Age=0' : isAdmin ? '' : `; Max-Age=${SESSION_TTL_SECONDS}`}${secure ? '; Secure' : ''}`;
 }
 module.exports = { createSessions, parseCookie, sessionCookie };

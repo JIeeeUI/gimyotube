@@ -110,11 +110,14 @@ function createYoutube({ key, fetchImpl = fetch, timeoutMs = 10000 }) {
     async getVideos(ids) {
       const unique = [...new Set(ids)], rows = [];
       for (let i = 0; i < unique.length; i += 50) {
-        const data = await call('videos', { part: 'snippet,contentDetails,status', id: unique.slice(i, i + 50).join(',') });
+        const data = await call('videos', { part: 'snippet,contentDetails,status,statistics', id: unique.slice(i, i + 50).join(',') });
         for (const item of data.items) {
           const s = item.snippet;
+          const rawCount=item.statistics?.viewCount;
+          const count=typeof rawCount==='number'||(typeof rawCount==='string'&&/^\d+$/.test(rawCount))?Number(rawCount):null;
           if (typeof item.id !== 'string' || !s || typeof s.title !== 'string' || !s.channelId || !s.channelTitle || !Number.isFinite(Date.parse(s.publishedAt))) throw new AppError('schema');
           rows.push({ id: item.id, title: s.title, channelId: s.channelId, channelName: s.channelTitle,
+            viewCount:Number.isSafeInteger(count)&&count>=0?count:null,
             durationSec: durationSeconds(item.contentDetails?.duration), publishedAt: s.publishedAt,
             tags: Array.isArray(s.tags) ? s.tags.filter(t => typeof t === 'string') : [],
             madeForKids: typeof item.status?.madeForKids === 'boolean' ? item.status.madeForKids : null,

@@ -6,7 +6,7 @@
 ## 0. 공통
 - 로컬 전용: 서버는 `127.0.0.1`에만 바인딩한다. 기본 포트 3000(`PORT`). 배포하지 않는다 [확정].
 - 모든 응답은 JSON(정적 파일 제외), `Cache-Control: no-store`. 오류는 `{ "error": { "code": "snake_case", "message": "한국어 한 문장" } }`.
-- 인증: 쿠키 `gimyo_sid`(HttpOnly, SameSite=Lax, Path=/). 로그인하지 않으면 `GET /api/me`가 `{ "user": null }`.
+- 인증: 쿠키 `gimyo_sid`(HttpOnly, SameSite=Lax, Path=/). **[2026-12-07 사용자 확정, UX·보안 점검 S3] 로그인 유지: 일반 사용자 세션은 서버 만료(7일)와 같은 `Max-Age=604800` 을 쿠키에 준다(브라우저를 닫아도 7일 유지). 운영자(ADMIN_EMAILS 계정) 세션은 `Max-Age` 없이 세션 쿠키로 두어 브라우저를 닫으면 로그아웃된다(서버 만료는 기존대로 7일 이내 유지). 로그아웃은 서버 세션 삭제+쿠키 `Max-Age=0`.** 로그인하지 않으면 `GET /api/me`가 `{ "user": null }`.
 - 상태를 바꾸는 요청(POST/PUT/PATCH/DELETE)은 헤더 `X-Gimyo: 1`이 있어야 하고, `Origin` 헤더가 있으면 서버 주소와 같아야 한다(아니면 403 `csrf`).
 - `Host` 헤더가 `localhost` 또는 `127.0.0.1`(포트 포함)이 아니면 403 `bad_host`.
 - 본문 최대 16KB(초과 413 `too_large`). 본문은 JSON(`content-type: application/json`).
@@ -20,9 +20,11 @@
 - `devLogin`은 `DEV_LOGIN=1`일 때만 true(로컬 시험용, 실제 인증 아님).
 
 ## 2. 영상
+- **조회수 `viewCount` [2026-12-07 사용자 확정]**: 수집기가 `videos.list` 호출의 `part` 에 `statistics` 를 더해(호출 횟수·할당량은 그대로) `viewCount` 를 받아 `videos.view_count INTEGER`(NULL 허용) 에 저장하고, 수집 때마다(이미 저장된 영상도) 갱신한다. 숨김 처리된 통계(조회수 비공개)나 값을 못 받으면 NULL. 새 열은 `ALTER TABLE ADD COLUMN` 으로만 추가(서버 시작 때 자동, 기존 데이터 유지). 응답의 `Video.viewCount` 는 숫자 또는 null(목록·상세·오늘의 픽 모두). 화면은 null 이면 조회수를 숨기고, 홈 카드에서 `채널` 줄 아래 한 줄에 `길이 · 조회수 1.2만회 · 3일 전`(글자 '길이' 는 쓰지 않음, 날짜는 상대 표기, 마우스를 올리면 정확한 날짜)을 보여 준다. 조회수는 수집 때만 갱신되어 실시간이 아니다.
 ```
 Video = {
   id, title, channelId, channelName, durationSec, publishedAt,
+  viewCount: number|null,      // 조회수 [2026-12-07 사용자 요청]: YouTube 수집 때 저장한 값(수집 주기마다 갱신), 아직 모르면 null
   tags: string[],              // 제작자가 붙인 YouTube 태그(없으면 [])
   comments: [ { id, text, timeLinks: number[] } ],   // YouTube 댓글 원문, 카드용 최대 2개(선택 규칙은 아래 '카드용 댓글')
   noTimestampNote: boolean     // 시각이 있는 댓글이 하나도 없어서 추천 많은 댓글을 보여 주는 경우 true

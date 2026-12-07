@@ -59,7 +59,7 @@ test('network failures discard nested causes and secrets', async () => {
 test('51 videos are requested in two batches and unknown kids status stays unknown', async () => {
   const sizes = [];
   const y = client(url => {
-    assert.equal(url.searchParams.get('part'), 'snippet,contentDetails,status');
+    assert.equal(url.searchParams.get('part'), 'snippet,contentDetails,status,statistics');
     const ids = url.searchParams.get('id').split(','); sizes.push(ids.length);
     return response({ items: ids.map(id => ({ id, snippet: { title: id, channelId, channelTitle: 'channel', publishedAt: '2026-11-30T00:00:00Z' }, contentDetails: { duration: 'PT1H2M3S' }, status: id === 'v0' ? {} : { madeForKids: false, embeddable: true } })) });
   });

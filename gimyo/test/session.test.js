@@ -3,6 +3,15 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { openDb } = require('../src/db');
 const { createSessions, parseCookie, sessionCookie } = require('../src/session');
+test('S3 ordinary cookie lifetime equals default server expiry; admins remain session cookies',t=>{
+  const db=openDb(':memory:');t.after(()=>db.close());db.exec("INSERT INTO users(id,email) VALUES(1,'ordinary@test.test')");
+  const now=()=>Date.parse('2026-12-07T00:00:00Z');createSessions(db,{now}).create(1);
+  const age=Number(/Max-Age=(\d+)/.exec(sessionCookie('token'))?.[1]);
+  assert.equal(age,604800);assert.equal(Date.parse(db.prepare('SELECT expires_at FROM sessions').get().expires_at)-now(),age*1000);
+  assert.doesNotMatch(sessionCookie('token',{isAdmin:true}),/Max-Age=/);
+  assert.match(sessionCookie('token',{secure:true}),/Max-Age=604800.*Secure/);
+  assert.match(sessionCookie('',{clear:true,isAdmin:true,secure:true}),/Max-Age=0.*Secure/);
+});
 
 test('sessions store only hashes, expire at the boundary and revoke independently', t => {
   const db = openDb(':memory:'); t.after(() => db.close());
