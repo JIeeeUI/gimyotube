@@ -19,6 +19,15 @@
 - `mode: "fixture"`는 YouTube 키가 없거나 `FIXTURE=1`일 때 샘플 영상으로 동작한다(화면에 '샘플 데이터' 표시).
 - `devLogin`은 `DEV_LOGIN=1`일 때만 true(로컬 시험용, 실제 인증 아님).
 
+## 1b. 공개 배포 모드 [2026-12-07 사용자 요청: 인터넷 → nginx(HTTPS 종료) → 127.0.0.1:3000 의 node]
+- 환경변수 `ALLOWED_HOSTS`: 쉼표로 구분한 **호스트 이름**(소문자, 포트 없음) 목록. **정확히 일치**하는 호스트만 허용하고 와일드카드(`*`, `*.example.com`)는 허용하지 않는다(그런 값이 들어 있으면 서버 시작 거부). **기본값은 빈 값이고 그때는 기존 동작과 완전히 같다**(localhost/127.0.0.1, `TUNNEL_MODE=1` 때의 trycloudflare 호스트만 허용).
+- `hostGuard`: 기존 허용 호스트에 `ALLOWED_HOSTS` 를 더한다. 그 밖의 Host 는 그대로 403 `bad_host`.
+- `csrfGuard`: `ALLOWED_HOSTS` 에 있는 호스트에서만, 요청 헤더 `X-Forwarded-Proto: https` 일 때 `Origin: https://<host>` 를 허용한다(기존 `http://<host>` 규칙은 그대로). `X-Forwarded-Proto` 가 https 가 아니면 https Origin 은 거부.
+- 세션 쿠키: 허용된 공개 호스트로 온 **HTTPS 요청(`X-Forwarded-Proto: https`)** 이면 `Secure` 를 붙인다(`HttpOnly; SameSite=Lax; Path=/` 유지). 기존 `TUNNEL_MODE` 동작도 그대로.
+- **공개 모드**(= `ALLOWED_HOSTS` 가 비어 있지 않음)에서는 `DEV_LOGIN=1` 이면 서버 시작을 거부하고, `GOOGLE_CLIENT_ID` 가 없어도 시작을 거부한다(오류 메시지에 값은 쓰지 않는다).
+- **운영자 기능은 공개 도메인에서 계속 막힌다**: 프록시 헤더(`x-forwarded-for` 등)가 있으면 `/admin.html`·`/admin.js`·`/api/admin/*` 는 403 `admin_only`(`isProxied()` 규칙은 완화하지 않는다). 운영자는 SSH 터널(localhost)로만 접속한다.
+- 속도 제한(로그인·댓글·채널 추가·제보 등)이 `remoteAddress` 에 의존하는지 확인해 보고만 한다. nginx 뒤에서는 모든 사용자가 127.0.0.1 한 명으로 보일 수 있다. **`X-Forwarded-For` 를 임의로 신뢰하지 않는다**(설명 주석만 둔다; 신뢰 프록시 설정은 별도 결정).
+
 ## 2. 영상
 - **조회수 `viewCount` [2026-12-07 사용자 확정]**: 수집기가 `videos.list` 호출의 `part` 에 `statistics` 를 더해(호출 횟수·할당량은 그대로) `viewCount` 를 받아 `videos.view_count INTEGER`(NULL 허용) 에 저장하고, 수집 때마다(이미 저장된 영상도) 갱신한다. 숨김 처리된 통계(조회수 비공개)나 값을 못 받으면 NULL. 새 열은 `ALTER TABLE ADD COLUMN` 으로만 추가(서버 시작 때 자동, 기존 데이터 유지). 응답의 `Video.viewCount` 는 숫자 또는 null(목록·상세·오늘의 픽 모두). 화면은 null 이면 조회수를 숨기고, 홈 카드에서 `채널` 줄 아래 한 줄에 `길이 · 조회수 1.2만회 · 3일 전`(글자 '길이' 는 쓰지 않음, 날짜는 상대 표기, 마우스를 올리면 정확한 날짜)을 보여 준다. 조회수는 수집 때만 갱신되어 실시간이 아니다.
 ```

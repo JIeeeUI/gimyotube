@@ -38,15 +38,16 @@ function isProxied(req) {
   if (Object.keys(req?.headers || {}).some(name=>proxyHeaders.has(name.toLowerCase()))) return true;
   return (req?.rawHeaders || []).some((name,index)=>index%2===0 && proxyHeaders.has(name.toLowerCase()));
 }
-function hostGuard(req, { tunnelMode = false } = {}) {
+function hostGuard(req, { tunnelMode = false, allowedHosts = [] } = {}) {
   const host=req.headers.host || '';
-  if (!/^(localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(host) && !(tunnelMode && tunnelHost.test(host))) throw new HttpError(403, 'bad_host');
+  if (!/^(localhost|127\.0\.0\.1)(?::\d{1,5})?$/.test(host) && !(tunnelMode && tunnelHost.test(host)) && !allowedHosts.includes(host)) throw new HttpError(403, 'bad_host');
 }
-function csrfGuard(req, { tunnelMode = false } = {}) {
+function csrfGuard(req, { tunnelMode = false, allowedHosts = [] } = {}) {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return;
   const origin = req.headers.origin;
   const tunnelOrigin=tunnelMode && tunnelHost.test(req.headers.host || '') && origin===`https://${req.headers.host}`;
-  if (req.headers['x-gimyo'] !== '1' || (origin !== undefined && origin !== `http://${req.headers.host}` && !tunnelOrigin)) throw new HttpError(403, 'csrf');
+  const publicOrigin=allowedHosts.includes(req.headers.host) && req.headers['x-forwarded-proto']==='https' && origin===`https://${req.headers.host}`;
+  if (req.headers['x-gimyo'] !== '1' || (origin !== undefined && origin !== `http://${req.headers.host}` && !tunnelOrigin && !publicOrigin)) throw new HttpError(403, 'csrf');
 }
 function securityHeaders(res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -109,10 +110,10 @@ function createRouter() {
   const routes = [];
   return {
     add(method, pattern, handler) { routes.push({ method: method.toUpperCase(), parts: pattern.split('/'), handler }); },
-    async handle(req, res, { webDir, resolveUser, guardAdmin, tunnelMode = false } = {}) {
+    async handle(req, res, { webDir, resolveUser, guardAdmin, tunnelMode = false, allowedHosts = [] } = {}) {
       securityHeaders(res);
       try {
-        hostGuard(req,{tunnelMode}); csrfGuard(req,{tunnelMode});
+        hostGuard(req,{tunnelMode,allowedHosts}); csrfGuard(req,{tunnelMode,allowedHosts});
         // Inspect the raw target before URL normalization can erase traversal.
         let pathname, parts;
         try {
@@ -127,8 +128,10 @@ function createRouter() {
         const query = new URLSearchParams(req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '');
         const user = resolveUser ? await resolveUser(req) : null;
         const protectAdmin = () => {
+          if (allowedHosts.includes(req.headers.host)) throw new HttpError(403,'admin_only');
           if (isProxied(req)) throw new HttpError(403,'admin_only');
           if (!guardAdmin) throw new HttpError(user ? 403 : 401,user ? 'admin_only' : 'login_required');
+          // Keep socket identity: forwarded IP headers are not trusted for authorization or rate limits.
           guardAdmin({req,res,user,remoteAddress:req.socket.remoteAddress});
         };
         if (pathname.startsWith('/api/admin/') || adminAsset(pathname)) protectAdmin();
