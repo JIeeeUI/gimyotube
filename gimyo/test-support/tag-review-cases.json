@@ -1,0 +1,373 @@
+[
+  {
+    "tag": "백룸",
+    "originalPattern": "백룸|backroom",
+    "positive": "백룸 괴담",
+    "negative": "Office backroom storage tour",
+    "proposedPattern": "백룸|^(?=[\\s\\S]*(?:backrooms?))(?=[\\s\\S]*(?:horror|entity|괴담|공포))[\\s\\S]*$"
+  },
+  {
+    "tag": "아날로그호러",
+    "originalPattern": "아날로그\\s*호러|analog\\s*horror|vhshorror|노바디포|novadepot|이상현상\\s*기록|방영금지|기록[_\\s]*00",
+    "positive": "아날로그 호러 기록 001",
+    "negative": "방영금지 광고 모음",
+    "proposedPattern": "아날로그\\s*호러|analog\\s*horror|vhshorror|노바디포|novadepot|이상현상\\s*기록|^(?=[\\s\\S]*(?:방영금지|기록[_\\s]*00))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령))[\\s\\S]*$"
+  },
+  {
+    "tag": "SCP",
+    "originalPattern": "\\bscp\\b|scp-\\d+|에스씨피|케테르",
+    "positive": "SCP-173 괴담",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "드림코어",
+    "originalPattern": "드림코어|dreamcore|위어드코어|리미널\\s*스페이스|리미널",
+    "positive": "드림코어 공포",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "코즈믹호러",
+    "originalPattern": "코즈믹\\s*호러|코스믹\\s*호러|크툴루",
+    "positive": "크툴루 코즈믹 호러",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "파운드푸티지",
+    "originalPattern": "파운드\\s*푸티지|출처\\s*미상|tape\\s*\\d",
+    "positive": "파운드 푸티지 공포",
+    "negative": "출처 미상 사진 저작권 안내",
+    "proposedPattern": "파운드\\s*푸티지|^(?=[\\s\\S]*(?:출처\\s*미상|tape\\s*\\d))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령))[\\s\\S]*$"
+  },
+  {
+    "tag": "다크웹",
+    "originalPattern": "다크웹|딥웹|시카다\\s*3301|인터넷\\s*공포|온라인\\s*공포",
+    "positive": "다크웹 공포",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "나폴리탄",
+    "originalPattern": "나폴리탄",
+    "positive": "나폴리탄 괴담",
+    "negative": "나폴리탄 파스타 레시피",
+    "proposedPattern": "^(?=[\\s\\S]*(?:나폴리탄))(?=[\\s\\S]*(?:괴담|공포|규칙|수칙|매뉴얼))[\\s\\S]*$"
+  },
+  {
+    "tag": "이무이",
+    "originalPattern": "이해하면\\s*무서운|이해하면\\s*소름|이무이",
+    "positive": "이해하면 무서운 이야기",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "심해공포",
+    "originalPattern": "심해|thalassophobia|deepsea|바다생물|해양생물",
+    "positive": "심해 공포 괴담",
+    "negative": "해양생물 관찰",
+    "proposedPattern": "thalassophobia|^(?=[\\s\\S]*(?:심해|deep\\s*sea|바다생물|해양생물))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|공포증|괴생명체|괴물))[\\s\\S]*$"
+  },
+  {
+    "tag": "AI",
+    "originalPattern": "\\bai\\b|인공지능|챗gpt|챗지피티|ai\\s*괴담",
+    "positive": "AI 괴담",
+    "negative": "인간 vs AI",
+    "proposedPattern": "^(?=[\\s\\S]*(?:\\bai\\b|인공지능|챗\\s*gpt|챗지피티))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령))[\\s\\S]*$"
+  },
+  {
+    "tag": "인외",
+    "originalPattern": "인외|엔티티|entity|인간을\\s*흉내|사람\\s*아님|가짜",
+    "positive": "인간을 흉내 내는 괴물",
+    "negative": "가짜 뉴스 판별법",
+    "proposedPattern": "인외|인간을\\s*흉내|사람\\s*아님|^(?=[\\s\\S]*(?:엔티티|\\bentity\\b|가짜))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|인간|사람|괴물|백룸))[\\s\\S]*$"
+  },
+  {
+    "tag": "크리쳐",
+    "originalPattern": "크리쳐|크립티드|cryptid|괴생명체|괴물|요괴|장산범|미확인",
+    "positive": "미확인 괴생명체",
+    "negative": "미확인 입금 내역 확인",
+    "proposedPattern": "크리쳐|크립티드|cryptid|괴생명체|요괴|장산범|^(?=[\\s\\S]*(?:미확인))(?=[\\s\\S]*(?:생명체|생물|괴물|크리쳐))[\\s\\S]*$|^(?=[\\s\\S]*(?:괴물))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|생명체|크리쳐|목격))[\\s\\S]*$"
+  },
+  {
+    "tag": "좀비",
+    "originalPattern": "좀비|바이러스",
+    "positive": "좀비 바이러스 생존",
+    "negative": "바이러스 백신 업데이트",
+    "proposedPattern": "좀비|^(?=[\\s\\S]*(?:바이러스))(?=[\\s\\S]*(?:좀비|시체|되살아|언데드))[\\s\\S]*$"
+  },
+  {
+    "tag": "무당",
+    "originalPattern": "무당|무속|신내림|굿|박수무당|만신|신당|신병|사주|퇴마",
+    "positive": "무당 신내림 이야기",
+    "negative": "굿즈 언박싱",
+    "proposedPattern": "무당|무속|신내림|박수무당|퇴마|^(?=[\\s\\S]*(?:굿|만신|신당|신병|사주))(?=[\\s\\S]*(?:무속|무당|신내림|의식|점술|귀신|퇴마))[\\s\\S]*$"
+  },
+  {
+    "tag": "귀신",
+    "originalPattern": "귀신|악귀|지박령|당집귀|당신의\\s*집에\\s*귀신이|수호령|수호신|반려귀|사취|기생귀",
+    "positive": "귀신 영상 공포",
+    "negative": "금품 사취 예방 교육",
+    "proposedPattern": "귀신|악귀|지박령|당집귀|당신의\\s*집에\\s*귀신이|수호령|반려귀|기생귀|^(?=[\\s\\S]*(?:사취|수호신))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|영혼))[\\s\\S]*$"
+  },
+  {
+    "tag": "폴터가이스트",
+    "originalPattern": "폴터가이스트",
+    "positive": "폴터가이스트 현상",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "저주",
+    "originalPattern": "저주|흑마술|마녀|강령술|금기|집터|도깨비터",
+    "positive": "저주받은 집터",
+    "negative": "집터 고르는 건축 강의",
+    "proposedPattern": "저주|흑마술|강령술|도깨비터|^(?=[\\s\\S]*(?:집터|금기|마녀))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|저주|마술|의식))[\\s\\S]*$"
+  },
+  {
+    "tag": "빙의",
+    "originalPattern": "빙의|가위눌림|수면마비",
+    "positive": "가위눌림 수면마비",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "사이비",
+    "originalPattern": "사이비|컬트|포교|전도사",
+    "positive": "사이비 포교 실태",
+    "negative": "건강 전도사의 운동법",
+    "proposedPattern": "사이비|^(?=[\\s\\S]*(?:컬트|포교|전도사))(?=[\\s\\S]*(?:사이비|종교\\s*사기|피해|착취|범죄))[\\s\\S]*$"
+  },
+  {
+    "tag": "미제사건",
+    "originalPattern": "미제\\s*사건|콜드케이스|미검거|영구\\s*미제",
+    "positive": "미제 사건 추적",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "살인사건",
+    "originalPattern": "살인|백골|시신|사망사건|의문사|방화사건",
+    "positive": "살인 사건 수사",
+    "negative": "살인적인 물가 상승",
+    "proposedPattern": "살인(?!적)|의문사|^(?=[\\s\\S]*(?:백골|시신|사망사건|방화사건))(?=[\\s\\S]*(?:살인|타살|피살|살해))[\\s\\S]*$"
+  },
+  {
+    "tag": "실종",
+    "originalPattern": "실종|유괴|납치",
+    "positive": "실종 유괴 사건",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "범죄",
+    "originalPattern": "범죄|절도|스토킹|폭행|학대|사기|해킹|수배자|사채|트루크라임",
+    "positive": "금융 사기 피해",
+    "negative": "세탁기 싸게 사기",
+    "proposedPattern": "범죄|절도|스토킹|폭행|학대|수배자|트루크라임|^(?=[\\s\\S]*(?:사기|사채|해킹))(?=[\\s\\S]*(?:피해|범죄|불법|수사|혐의|보이스피싱|금융))[\\s\\S]*$"
+  },
+  {
+    "tag": "트루크라임",
+    "originalPattern": "트루\\s*크라임",
+    "positive": "트루 크라임 사건",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "해외사건",
+    "originalPattern": "해외\\s*사건|해외\\s*범죄|미국\\s*사건|미국실화|일본\\s*사건|영국에서",
+    "positive": "해외 사건 추적",
+    "negative": "영국에서 빵 만들기",
+    "proposedPattern": "해외\\s*사건|해외\\s*범죄|미국\\s*사건|일본\\s*사건|^(?=[\\s\\S]*(?:미국실화|영국에서))(?=[\\s\\S]*(?:사건|범죄|실종|살인|사고))[\\s\\S]*$"
+  },
+  {
+    "tag": "역사미스터리",
+    "originalPattern": "역사\\s*미스터리|초고대문명|고대문명|조선시대|2차\\s*세계대전|문화대혁명|소록도|나치|\\[역사\\]|바르샤바",
+    "positive": "역사 미스터리",
+    "negative": "조선시대 의복 소개",
+    "proposedPattern": "역사\\s*미스터리|^(?=[\\s\\S]*(?:초고대문명|고대문명|조선시대|2차\\s*세계대전|문화대혁명|소록도|나치|\\[역사\\]|바르샤바))(?=[\\s\\S]*(?:미스터리|미스테리|불가사의|수수께끼|미해결|비밀))[\\s\\S]*$"
+  },
+  {
+    "tag": "UFO",
+    "originalPattern": "\\bufo\\b|외계인|화성\\s*탐사|우주\\s*공포",
+    "positive": "UFO 목격 사건",
+    "negative": "화성 탐사 과학 뉴스",
+    "proposedPattern": "\\bufo\\b|외계인|미확인\\s*비행\\s*물체"
+  },
+  {
+    "tag": "도시전설",
+    "originalPattern": "도시전설|도시괴담|빨간마스크|지하철\\s*2호선\\s*괴담|516\\s*도로",
+    "positive": "도시전설 빨간마스크",
+    "negative": "516 도로 교통 안내",
+    "proposedPattern": "도시전설|도시괴담|빨간마스크|지하철\\s*2호선\\s*괴담|^(?=[\\s\\S]*(?:516\\s*도로))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|전설))[\\s\\S]*$"
+  },
+  {
+    "tag": "흉가체험",
+    "originalPattern": "흉가|폐가|폐교|폐촌|심령\\s*스팟|공포스팟|공포흉가|곤지암",
+    "positive": "흉가 심령 체험",
+    "negative": "곤지암 스키장 안내",
+    "proposedPattern": "흉가|심령\\s*스팟|공포스팟|공포흉가|^(?=[\\s\\S]*(?:폐가|폐교|폐촌|곤지암))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|흉가|담력|탐험))[\\s\\S]*$"
+  },
+  {
+    "tag": "고스트헌터",
+    "originalPattern": "고스트\\s*헌터|ghost\\s*hunter|심령\\s*탐사",
+    "positive": "고스트 헌터 심령 탐사",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "레딧괴담",
+    "originalPattern": "레딧|reddit|2ch|5ch|4chan|스레괴|서양\\s*커뮤니티|일본\\s*괴담",
+    "positive": "레딧 괴담 번역",
+    "negative": "레딧 회원가입 방법",
+    "proposedPattern": "스레괴|일본\\s*괴담|^(?=[\\s\\S]*(?:레딧|\\breddit\\b|\\b2ch\\b|\\b5ch\\b|\\b4chan\\b|서양\\s*커뮤니티))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|nosleep))[\\s\\S]*$"
+  },
+  {
+    "tag": "공포게임",
+    "originalPattern": "공포\\s*게임|호러\\s*게임|공겜|로블록스|스팀게임|steam|게임스토리|생존\\s*게임|그래니|프레디|모노크롬|도어즈|8번출구",
+    "positive": "로블록스 공포 게임",
+    "negative": "로블록스 게임 건축하기",
+    "proposedPattern": "공포\\s*게임|호러\\s*게임|공겜|^(?=[\\s\\S]*(?:로블록스|스팀게임|\\bsteam\\b|게임스토리|생존\\s*게임|그래니|프레디|모노크롬|도어즈|8번출구))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령|공겜))[\\s\\S]*$"
+  },
+  {
+    "tag": "스팀게임",
+    "originalPattern": "스팀게임|\\bsteam\\b|인디게임",
+    "positive": "스팀게임 신작",
+    "negative": "인디게임 모바일 출시",
+    "proposedPattern": "스팀\\s*게임|^(?=[\\s\\S]*(?:\\bsteam\\b))(?=[\\s\\S]*(?:게임|game|플레이|출시))[\\s\\S]*$"
+  },
+  {
+    "tag": "공포툰",
+    "originalPattern": "공포툰|영상툰|공포\\s*애니|무서운\\s*만화|horror\\s*comics",
+    "positive": "공포툰 귀신 이야기",
+    "negative": "영상툰 학교 일상",
+    "proposedPattern": "공포툰|공포\\s*애니|무서운\\s*만화|horror\\s*comics|^(?=[\\s\\S]*(?:영상툰))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령))[\\s\\S]*$"
+  },
+  {
+    "tag": "오싹툰",
+    "originalPattern": "오싹툰|오싹한제보툰",
+    "positive": "오싹툰 괴담",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "단편영화",
+    "originalPattern": "단편영화|공포영화|영화리뷰|호러영화|팬메이드",
+    "positive": "단편영화 공포",
+    "negative": "팬메이드 뮤직비디오",
+    "proposedPattern": "단편\\s*영화|^(?=[\\s\\S]*(?:팬메이드|영화리뷰|공포영화|호러영화))(?=[\\s\\S]*(?:단편|short\\s*film))[\\s\\S]*$"
+  },
+  {
+    "tag": "결말포함",
+    "originalPattern": "결말포함",
+    "positive": "결말포함 영화 이야기",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "공포라디오",
+    "originalPattern": "공포\\s*라디오|시들무|시청자\\s*공포썰|공포인터뷰|쌈더게스트|틀고\\s*주무세요",
+    "positive": "공포 라디오 괴담",
+    "negative": "피아노 음악 틀고 주무세요",
+    "proposedPattern": "공포\\s*라디오|시들무|시청자\\s*공포썰|공포인터뷰|쌈더게스트|^(?=[\\s\\S]*(?:틀고\\s*주무세요))(?=[\\s\\S]*(?:공포|괴담|호러|horror|귀신|심령))[\\s\\S]*$"
+  },
+  {
+    "tag": "ASMR",
+    "originalPattern": "\\basmr\\b|수면\\s*괴담|잠잘때",
+    "positive": "ASMR 수면 괴담",
+    "negative": "잠잘때 혈압 변화",
+    "proposedPattern": "\\basmr\\b|^(?=[\\s\\S]*(?:수면\\s*괴담|잠잘때))(?=[\\s\\S]*(?:asmr|속삭|백색소음|입체음향))[\\s\\S]*$"
+  },
+  {
+    "tag": "다큐",
+    "originalPattern": "다큐|시사|교양|궁금한이야기y|그것이\\s*알고싶다|그알|스캔|시그널|trackery",
+    "positive": "다큐 사건 기록",
+    "negative": "문서 스캔 방법",
+    "proposedPattern": "다큐|궁금한이야기y|그것이\\s*알고싶다|그알|trackery|^(?=[\\s\\S]*(?:시사|교양|스캔|시그널))(?=[\\s\\S]*(?:다큐|탐사|취재|사건|범죄))[\\s\\S]*$"
+  },
+  {
+    "tag": "공포쇼츠",
+    "originalPattern": "괴담극장|괴담\\s*극장|공포\\s*쇼츠",
+    "positive": "공포 쇼츠 괴담",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "쇼츠",
+    "originalPattern": "#shorts|쇼츠",
+    "positive": "#shorts 괴담",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "깜놀",
+    "originalPattern": "갑툭튀|깜놀|비명\\s*주의",
+    "positive": "갑툭튀 비명 주의",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "탈출",
+    "originalPattern": "탈출|살아남기|생존하기",
+    "positive": "탈출 생존하기",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "반전",
+    "originalPattern": "반전",
+    "positive": "충격 반전 결말",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "실황",
+    "originalPattern": "실황",
+    "positive": "공포게임 실황",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "기괴",
+    "originalPattern": "기괴|기묘",
+    "positive": "기괴한 이야기",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "사건사고",
+    "originalPattern": "사건\\s*사고|실제\\s*사건|\\[사건사고\\]|항공사고|비행기\\s*사고",
+    "positive": "항공사고 조사",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "실화",
+    "originalPattern": "실화|실제\\s*이야기|경험담|실존\\s*인물",
+    "positive": "실화 괴담",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "미스터리",
+    "originalPattern": "미스터리|미스테리|불가사의|mystery",
+    "positive": "미스터리 불가사의",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "괴담",
+    "originalPattern": "괴담|공포썰|무서운\\s*이야기",
+    "positive": "괴담 공포썰",
+    "negative": null,
+    "proposedPattern": null
+  },
+  {
+    "tag": "공포",
+    "originalPattern": "공포|호러|horror|소름",
+    "positive": "귀신 영상 공포",
+    "negative": null,
+    "proposedPattern": null
+  }
+]
