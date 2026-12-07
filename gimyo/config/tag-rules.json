@@ -1,7 +1,7 @@
 {
   "meta": {
     "project": "기묘튜브 (GimyoTube)",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "description": "공포·미스터리 유튜브 영상 수집 필터링, 표준 태그 정규화, 하드모드 ON/OFF 분류 규칙 사전 (옵션 A: 4개 실화·사건 채널 화이트리스트 적용)",
     "max_tags_per_card": 3
   },
@@ -686,7 +686,7 @@
       "tag": "쇼츠",
       "category": "형식·연출",
       "priority": 3,
-      "pattern": "#shorts|쇼츠|짧은\\s*그알|숏와이"
+      "pattern": "#shorts|쇼츠"
     },
     {
       "tag": "깜놀",

@@ -6,7 +6,7 @@ test('V3 HTTP excludes vlog and playlist IDs, keeps detail, and closes its ephem
  const app=createApp(loadConfig({DB_PATH:':memory:',FIXTURE:'1',YOUTUBE_API_KEY:'invalid-test-key',GOOGLE_CLIENT_ID:'',ADMIN_EMAILS:''}),{now:()=>initial,fetchImpl:async()=>{throw Error('network forbidden');}});
  await new Promise(r=>app.listen(0,'127.0.0.1',r));const port=app.address().port;assert.notEqual(port,3000);
  t.after(async()=>{if(app.listening)await new Promise(r=>app.close(r));});
- for(const [id,title] of [['vlog0001','공포 VLOG'],['list0001','미스터리 사건']])app.db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,fixture) VALUES(?,?,\'기묘한 밤\',\'기묘한 밤\',60,?,?,0,1,1)').run(id,title,new Date(initial).toISOString(),new Date(initial).toISOString());
+ for(const [id,title] of [['vlog0001','공포 VLOG'],['list0001','미스터리 사건']])app.db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,fixture) VALUES(?,?,\'기묘한 밤\',\'기묘한 밤\',600,?,?,0,1,1)').run(id,title,new Date(initial).toISOString(),new Date(initial).toISOString());
  app.db.prepare('INSERT INTO excluded_playlist_videos VALUES(?,?,?)').run(playlist,'list0001',new Date(initial).toISOString());
  for(const hard of [0,1])for(const endpoint of ['feed','picks/today']){const res=await fetch(`http://127.0.0.1:${port}/api/${endpoint}?hard=${hard}`);assert.equal(res.status,200);const json=await res.json();assert.ok(!JSON.stringify(json).includes('invalid-test-key'));assert.ok(!(json.videos??json.pair??[]).some(v=>['vlog0001','list0001'].includes(v.id)));}
  for(const id of ['vlog0001','list0001']){const res=await fetch(`http://127.0.0.1:${port}/api/video/${id}`);assert.equal(res.status,200);await res.json();}
@@ -41,7 +41,7 @@ test('V2 full collection persists exclusions, refreshes daily, preserves failed 
    }
    items=['video001','video002','video003'].map(videoId=>({contentDetails:{videoId}}));
   }
-  if(u.pathname.endsWith('/videos'))items=q.get('id').split(',').map(id=>({id,snippet:{title:'사건 이야기',channelId:'channel',channelTitle:'썸머썸머',publishedAt:new Date(initial).toISOString()},contentDetails:{duration:'PT1M'},status:{madeForKids:false,embeddable:true}}));
+  if(u.pathname.endsWith('/videos'))items=q.get('id').split(',').map(id=>({id,snippet:{title:'사건 이야기',channelId:'channel',channelTitle:'썸머썸머',publishedAt:new Date(initial).toISOString()},contentDetails:{duration:'PT10M'},status:{madeForKids:false,embeddable:true}}));
   return Response.json({items});
  }});
  const collector=createCollector({db,youtube,config:{defaultChannels:['썸머썸머'],fixture:false},now});
@@ -67,7 +67,7 @@ test('V2 missing prior playlist and quota/auth failures do not abort collection;
 });
 test('V1/V2 home and fixed picks hide exclusions in either mode while detail and bookmarks survive',t=>{
  const db=openDb(':memory:');t.after(()=>db.close());const now=()=>initial;
- for(const [id,title] of [['video001','공포 브이로그'],['video002','사건'],['video003','미스터리']])db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,fixture) VALUES(?,?,\'test\',\'기묘한 밤\',60,?,?,0,1,1)').run(id,title,new Date(initial).toISOString(),new Date(initial).toISOString());
+ for(const [id,title] of [['video001','공포 브이로그'],['video002','사건'],['video003','미스터리']])db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,fixture) VALUES(?,?,\'test\',\'기묘한 밤\',600,?,?,0,1,1)').run(id,title,new Date(initial).toISOString(),new Date(initial).toISOString());
  const feed=createFeed({db,defaultChannels:['test'],fixture:true,now}),picks=createPicks({db,feed,now});
  for(const hard of [false,true])assert.deepEqual(feed.feedFor({hard}).videos.map(v=>v.id),['video002','video003']);
  const pair=picks.today({hard:true}).pair;db.prepare('INSERT INTO excluded_playlist_videos(playlist_id,video_id,fetched_at) VALUES(?,?,?)').run(playlist,pair[0].id,new Date(initial).toISOString());

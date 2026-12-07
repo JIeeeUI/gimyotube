@@ -13,7 +13,7 @@ function setup(t, count = 2) {
   db.exec("INSERT INTO users(id,email) VALUES(1,'a@test.test'),(2,'b@test.test'),(3,'c@test.test')");
   function add(id, kids = 0, channel = 'default') {
     db.prepare('INSERT INTO videos(id,channel_id,channel_name,title,duration_sec,published_at,fetched_at,made_for_kids,embeddable) VALUES(?,?,?,?,?,?,?,?,1)')
-      .run(id,channel,channel,id,60,new Date(initial).toISOString(),new Date(time).toISOString(),kids);
+      .run(id,channel,channel,id,600,new Date(initial).toISOString(),new Date(time).toISOString(),kids);
   }
   for(let i=0;i<count;i++) add(`video0${i}`);
   const now=()=>time;

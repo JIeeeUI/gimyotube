@@ -10,7 +10,7 @@ async function setup(t){
  const ids=[];
  for(let i=0;i<245;i++){
   const id='video'+String(i).padStart(6,'0');ids.push(id);
-  db.prepare('INSERT INTO videos(id,channel_id,channel_name,title,tags,duration_sec,published_at,fetched_at,made_for_kids,embeddable) VALUES(?,?,?,?,?,60,?,?,0,1)')
+  db.prepare('INSERT INTO videos(id,channel_id,channel_name,title,tags,duration_sec,published_at,fetched_at,made_for_kids,embeddable) VALUES(?,?,?,?,?,600,?,?,0,1)')
    .run(id,'sample','기묘한 밤',i%2?'귀신 이야기':'사건 이야기',JSON.stringify([i%3?'다큐':'반전']),new Date(now()).toISOString(),new Date(now()).toISOString());
  }
  db.prepare('INSERT INTO hidden_videos(video_id,hidden_at) VALUES(?,?)').run(ids[0],new Date(now()).toISOString());

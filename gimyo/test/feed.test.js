@@ -17,7 +17,7 @@ function noPrivateKeys(value) {
 }
 function seed(db, { id = 'live01', channel = 'default', kids = 0, age = 0, fixture = 0 } = {}) {
   db.prepare('INSERT INTO videos(id,channel_id,channel_name,title,duration_sec,published_at,made_for_kids,embeddable,fetched_at,fixture,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-    .run(id, channel, channel, '폐가 AI', 100, new Date(now).toISOString(), kids, 1, new Date(now - age).toISOString(), fixture, '["#폐가","AI"]');
+    .run(id, channel, channel, '폐가 AI', 600, new Date(now).toISOString(), kids, 1, new Date(now - age).toISOString(), fixture, '["#폐가","AI"]');
 }
 
 test('P3 feed searches standard tags exactly rather than raw tags or title fragments',t=>{const db=dbFor(t);seed(db);const f=createFeed({db,defaultChannels:['default'],now:()=>now});assert.equal(f.feedFor({tag:'폐가'}).videos.length,0);assert.equal(f.feedFor({tag:'#흉 가 체 험'}).videos.length,1);assert.deepEqual(f.videoById('live01').video.tags,['AI','흉가체험']);});

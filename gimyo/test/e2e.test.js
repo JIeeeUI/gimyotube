@@ -50,7 +50,7 @@ test('e2e: Google login, live collection, personal data, picks, auto-hide, admin
     } else if (resource === 'videos') {
       items = url.searchParams.get('id').split(',').map(id => ({
         id, snippet: { title: `E2E ${id}`, channelId: CHANNEL_ID, channelTitle: 'E2E channel', publishedAt: '2026-12-01T00:00:00Z', tags: ['e2e'] },
-        contentDetails: { duration: 'PT2M' },
+        contentDetails: { duration: 'PT10M' },
         status: { embeddable: true, ...(id === EXCLUDED_IDS[1] ? {} : { madeForKids: id === EXCLUDED_IDS[0] }) },
       }));
     } else if (resource === 'commentThreads') {

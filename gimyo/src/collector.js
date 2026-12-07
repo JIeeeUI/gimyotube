@@ -51,7 +51,10 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
       for (const input of new Set(inputs)) {
         try {
         if(require('../default-channels').retiredInputs.includes(input)||runPipeline({channelName:input,title:'',tags:[]}).excluded)continue;
-        const channel = await youtube.resolveChannel(input);
+        const mapped=db.prepare('SELECT d.channel_id,c.name,c.uploads_playlist_id FROM default_channels d LEFT JOIN channels c ON c.id=d.channel_id WHERE d.input=?').get(input);
+        const channel = mapped?.uploads_playlist_id
+          ? {channelId:mapped.channel_id,title:mapped.name,uploadsPlaylistId:mapped.uploads_playlist_id}
+          : await youtube.resolveChannel(mapped?.channel_id || input);
         if(runPipeline({channelName:channel.title,title:'',tags:[]}).excluded)continue;
         if (defaultChannels.includes(input)) mappings.set(input, channel.channelId);
         if (channels.has(channel.channelId)) continue;
@@ -78,16 +81,28 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
         }
       }
       const videos = (await youtube.getVideos([...ids])).filter(v=>!runPipeline(v).excluded);
-      for (const video of videos) {
-        try {
-          const staged = [];
-          for (const [order, max] of [['relevance',50], ['time',30]]) staged.push(...await youtube.getComments(video.id, { order, max }));
-          for (const comment of staged) comments.set(comment.id, comment);
-        } catch (error) {
-          if (error instanceof AppError && ['quota','auth'].includes(error.kind)) throw error;
-          // A per-video failure drops both comment samples, not other videos.
+      const recent=new Set(db.prepare(`SELECT v.id FROM videos v LEFT JOIN comment_fetches f ON f.video_id=v.id
+        WHERE coalesce(f.fetched_at,(SELECT max(c.fetched_at) FROM yt_comments c WHERE c.video_id=v.id)) > ?`).all(new Date(Number(now())-DAY).toISOString()).map(r=>r.id));
+      const jobs=videos.filter(v=>!recent.has(v.id)),completed=new Set();let cursor=0,fatal;
+      async function worker(){
+        while(!fatal&&cursor<jobs.length){
+          const video=jobs[cursor++];
+          try {
+            const staged=[];
+            for(const [order,max] of [['relevance',50],['time',30]]){
+              if(fatal)return;
+              staged.push(...await youtube.getComments(video.id,{order,max}));
+            }
+            for(const comment of staged)comments.set(comment.id,comment);
+            completed.add(video.id);
+          }catch(error){
+            if(error instanceof AppError&&['quota','auth'].includes(error.kind))fatal=error;
+            // Nonfatal per-video errors keep the existing empty-comment behavior.
+          }
         }
       }
+      await Promise.all(Array.from({length:Math.min(3,jobs.length)},()=>worker()));
+      if(fatal)throw fatal;
       // Stage the whole fetch first: a late upstream failure preserves live cache.
       const fetchedAt = new Date(Number(now())).toISOString();
       db.exec('BEGIN');
@@ -105,7 +120,11 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
           const result=runPipeline(v);
           db.prepare('UPDATE videos SET standard_tags=?,hard_only=?,pipeline_hidden=?,rules_version=? WHERE id=?')
             .run(JSON.stringify(result.tags),Number(result.hardOnly),Number(result.hidden),loadRules().meta.version,v.id);
-          db.prepare('DELETE FROM yt_comments WHERE video_id=?').run(v.id);
+          if(!recent.has(v.id)){
+            db.prepare('DELETE FROM yt_comments WHERE video_id=?').run(v.id);
+            db.prepare('DELETE FROM comment_fetches WHERE video_id=?').run(v.id);
+          }
+          if(completed.has(v.id))db.prepare('INSERT INTO comment_fetches(video_id,fetched_at) VALUES(?,?) ON CONFLICT(video_id) DO UPDATE SET fetched_at=excluded.fetched_at').run(v.id,fetchedAt);
         }
         const saveComment = db.prepare('INSERT INTO yt_comments(id,video_id,text,like_count,time_links,fetched_at) VALUES(?,?,?,?,?,?)');
         for (const c of comments.values()) saveComment.run(c.id,c.videoId,c.text,c.likeCount,JSON.stringify(c.timeLinks),fetchedAt);

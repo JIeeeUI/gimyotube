@@ -1,3 +1,4 @@
+const {isShortVideo}=require('./short-video');
 const normalize=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/\s/g,'');
 const compiled=new WeakMap();let cached;
 function compile(rules){
@@ -27,9 +28,10 @@ function runPipeline(video,rules=loadRules()){
  const cleanTitle=channel?.rx?title.replace(channel.rx,''):title;
  const raw=Array.isArray(video.tags)?video.tags:[];
  const cleanTags=raw.filter(t=>typeof t==='string').map(t=>t.normalize('NFKC')).filter(t=>!channel?.orig_tag_boilerplate_substrings.some(s=>normalize(t).includes(normalize(s))));
- const titleMatches=c.matchers.filter(r=>r.rx.test(cleanTitle)).map(r=>r.tag);
- const origMatches=c.matchers.filter(r=>cleanTags.some(t=>r.rx.test(t))).map(r=>r.tag);
- const tags=titleMatches.slice(0,rules.meta.max_tags_per_card),defaults=channel?.default_tags||[];
+ const short=isShortVideo(video);
+ const titleMatches=c.matchers.filter(r=>r.tag==='쇼츠'?short:r.rx.test(cleanTitle)).map(r=>r.tag);
+ const origMatches=c.matchers.filter(r=>r.tag!=='쇼츠'&&cleanTags.some(t=>r.rx.test(t))).map(r=>r.tag);
+ const tags=titleMatches.slice(0,rules.meta.max_tags_per_card),defaults=(channel?.default_tags||[]).filter(tag=>tag!=='쇼츠'||short);
  if(defaults[0]&&!tags.includes(defaults[0])){if(tags.length===3)tags.pop();tags.push(defaults[0]);}
  for(const tag of [...origMatches,...defaults])if(tags.length<3&&!tags.includes(tag))tags.push(tag);
  return {excluded,hidden,tags,hardOnly:!c.allowed.has(name)||tags.some(t=>c.blocked.has(t))};
@@ -41,6 +43,6 @@ function forRow(row){
   const tags=parseTags(row.standard_tags),c=compile(rules);
   if(tags.length<=3&&tags.every(t=>rules.tag_rules.some(r=>r.tag===t)))return {excluded:c.excluded.has(normalize(row.channel_name??row.channelName)),hidden:Boolean(row.pipeline_hidden),tags,hardOnly:Boolean(row.hard_only)};
  }
- return runPipeline({...row,channelName:row.channel_name??row.channelName,tags:Array.isArray(row.tags)?row.tags:parseTags(row.tags)},rules);
+ return runPipeline({...row,durationSec:row.durationSec??row.duration_sec,channelName:row.channel_name??row.channelName,tags:Array.isArray(row.tags)?row.tags:parseTags(row.tags)},rules);
 }
 module.exports={loadRules,runPipeline,forRow,normalize};

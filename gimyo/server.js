@@ -1,4 +1,5 @@
 const http = require('node:http');
+const {logError}=require('./src/safe-errors');
 const {createCollection}=require('./src/collection');
 const { loadConfig } = require('./src/config');
 const { createRouter, HttpError } = require('./src/http');
@@ -56,6 +57,11 @@ function createApp(config, deps = {}) {
   if (!deps.db) server.once('close', () => db.close());
   return server;
 }
+function startSessionCleanup(app,{now=Date.now,setInterval:schedule=setInterval,clearInterval:cancel=clearInterval}={}) {
+  const cleanup=()=>{try{app.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(new Date(Number(now())).toISOString());}catch{/* Retry on the next tick; cleanup must not stop serving requests. */}};
+  cleanup();const timer=schedule(cleanup,3600000);timer.unref();
+  app.once('close',()=>cancel(timer));return timer;
+}
 function startCollection(app,config) {
   if(config.fixture || !config.youtubeKey)return null;
   app.collection.start();
@@ -66,8 +72,10 @@ if (require.main === module) {
   try {
     const config = loadConfig();
     const app = createApp(config);
+    startSessionCleanup(app);
     startCollection(app,config);
-    app.once('error', () => {
+    app.once('error', error => {
+      logError(error);
       app.db.close();
       console.error('서버를 시작할 수 없습니다.');
       process.exitCode = 1;
@@ -76,9 +84,10 @@ if (require.main === module) {
     const stop = () => app.close();
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
-  } catch {
+  } catch (error) {
+    logError(error);
     console.error('서버 설정을 확인해 주세요.');
     process.exitCode = 1;
   }
 }
-module.exports = { createApp, startCollection };
+module.exports = { createApp, startCollection, startSessionCleanup };

@@ -7,7 +7,7 @@ async function retag(file,{apply=false}={}){
  if(target.toLowerCase()===forbidden.toLowerCase())throw new Error('사용자 실제 DB에는 이 스크립트를 실행할 수 없습니다.');
  const source=new DatabaseSync(target,{readOnly:true});let rows,backupPath;
  try{
-  rows=source.prepare('SELECT id,title,channel_name,tags FROM videos').all();
+  rows=source.prepare('SELECT id,title,channel_name,tags,duration_sec AS durationSec FROM videos').all();
   if(apply){backupPath=target+'.bak-'+new Date().toISOString().replace(/[:.]/g,'-');await backup(source,backupPath);}
  }finally{source.close();}
  const results=rows.map(row=>{let tags;try{tags=JSON.parse(row.tags);}catch{tags=[];}return {id:row.id,...runPipeline({...row,tags})};});

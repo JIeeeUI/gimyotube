@@ -59,7 +59,7 @@ test('ensureFresh skips at 23 hours and collects at 25 hours', async t => {
   f.clock(initial + 23 * 3600e3); const skipped = await f.collector.ensureFresh();
   assert.equal(f.calls(), before); assert.equal(skipped.stats.calls, 0);
   f.clock(initial + 25 * 3600e3); const collected = await f.collector.ensureFresh();
-  assert.equal(f.calls(), before + 11); assert.equal(collected.stats.calls, 11);
+  assert.equal(f.calls(), before + 10); assert.equal(collected.stats.calls, 10); // cached channel mapping saves resolution
 });
 test('purge removes >30 day cache but retains boundary and personal bookmarks', async t => {
   const f = setup(t); await f.collector.refresh();
@@ -81,6 +81,7 @@ test('failure preserves unexpired cache and reports calls without upstream error
 });
 test('one video comment failure drops only its comments and collection continues', async t => {
   const f = setup(t); await f.collector.refresh();
+  f.clock(initial + 25 * 3600e3); // recent comments intentionally skip the upstream now
   const original = f.youtube.getComments;
   f.youtube.getComments = async (id, options) => {
     if (id === 'safe01' && options.order === 'time') throw new AppError('offline');
@@ -93,6 +94,7 @@ test('one video comment failure drops only its comments and collection continues
 });
 test('comment quota or auth failure aborts and preserves the complete cache', async t => {
   const f = setup(t); await f.collector.refresh();
+  f.clock(initial + 25 * 3600e3);
   const before = f.db.prepare('SELECT * FROM videos').all();
   const comments = f.db.prepare('SELECT * FROM yt_comments').all();
   for (const kind of ['quota','auth']) {
@@ -171,7 +173,7 @@ test('S3 schema failure in one default playlist skips that channel only',async t
 test('S3 all skipped channels preserve old cache and do not mark a refresh successful',async t=>{
   const f=setup(t);await f.collector.refresh();f.clock(initial+25*3600e3);
   const before=['channels','videos','yt_comments'].map(table=>f.db.prepare(`SELECT * FROM ${table}`).all());
-  let attempts=0;f.youtube.resolveChannel=async()=>{attempts++;throw new AppError('channel_not_found');};
+  let attempts=0;f.youtube.listUploadIds=async()=>{attempts++;throw new AppError('channel_not_found');}; // cached mapping bypasses resolve
   await assert.rejects(f.collector.ensureFresh(),e=>e.kind==='channel_not_found' && e.skipped===1);
   assert.deepEqual(['channels','videos','yt_comments'].map(table=>f.db.prepare(`SELECT * FROM ${table}`).all()),before);
   await assert.rejects(f.collector.ensureFresh());assert.equal(attempts,2);

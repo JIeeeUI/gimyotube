@@ -32,7 +32,7 @@ function createPicks({ db, feed, now = Date.now }) {
     try {
       row=db.prepare('SELECT * FROM daily_pair_sets WHERE date=? AND hard=?').get(date,Number(hard));
       if(!row){
-        const candidates=feed.feedFor({userId:null,limit:100,hard}).videos;
+        const candidates=feed.feedFor({userId:null,limit:100,hard,noShorts:true}).videos;
         if(candidates.length>=2){
           const hash=id=>createHash('sha256').update(`${date}:${Number(hard)}:${id}`).digest('hex');
           const ids=candidates.map(v=>v.id).sort((a,b)=>hash(a).localeCompare(hash(b))||a.localeCompare(b)).slice(0,2);

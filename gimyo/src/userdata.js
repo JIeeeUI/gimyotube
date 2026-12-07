@@ -2,6 +2,7 @@ const { HttpError } = require('./http');
 const norm = value => String(value).trim().toLowerCase();
 
 function createUserData({ db, youtube, feed, collector, config = { defaultChannels: [], fixture: false }, now = Date.now }) {
+  const attempts = new Map(), channelQueues = new Map();
   function requireUser(id) {
     if (!Number.isInteger(id) || !db.prepare('SELECT id FROM users WHERE id=?').get(id)) throw new HttpError(401, 'login_required');
   }
@@ -93,8 +94,30 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
     if (!Array.isArray(ids) || ids.length !== current.length || new Set(ids).size !== ids.length || ids.some(v=>!current.includes(v))) throw new HttpError(400,'bad_order');
     transaction(()=>{ const set = db.prepare('UPDATE bookmarks SET position=? WHERE user_id=? AND video_id=?'); ids.forEach((v,i)=>set.run(i,id,v)); });
   }
-  async function addChannel(id, input) {
+  function addChannel(id, input) {
+    const job=(channelQueues.get(id)||Promise.resolve()).then(()=>addChannelOnce(id,input));
+    const tail=job.catch(()=>{}).finally(()=>{if(channelQueues.get(id)===tail)channelQueues.delete(id);});
+    channelQueues.set(id,tail);return job;
+  }
+  async function addChannelOnce(id, input) {
     requireUser(id); input = inputText(input);
+    const current=channelState(id).myChannels;
+    const alias=db.prepare('SELECT channel_id FROM channel_aliases WHERE input=?').get(norm(input));
+    const existingInput=current.find(c=>same(c,{key:alias?.channel_id||input,name:input}));
+    if(existingInput){
+      const channel={key:existingInput.key,name:existingInput.name};
+      writeSetting(id,channel,{blocked:0,removed:0});return {channel,created:false};
+    }
+    const defaultInput=defaultList(settings(id)).find(c=>same(c,{key:alias?.channel_id||input,name:input}));
+    if(defaultInput){
+      const channel={key:defaultInput.key,name:defaultInput.name};
+      writeSetting(id,channel,{blocked:0,removed:0});return {channel,created:false};
+    }
+    if(current.filter(c=>!c.isDefault).length>=30)throw new HttpError(409,'channel_limit');
+    const time=Number(now()),day=Math.floor((time+9*3600e3)/864e5);
+    const recent=(attempts.get(id)||[]).filter(at=>Math.floor((at+9*3600e3)/864e5)===day||at>time-60000);
+    if(recent.filter(at=>at>time-60000).length>=5||recent.filter(at=>Math.floor((at+9*3600e3)/864e5)===day).length>=30)throw new HttpError(429,'rate_limited');
+    recent.push(time);attempts.set(id,recent);
     let channel;
     if (config.fixture) channel = {key:norm(input),name:input};
     else {
@@ -102,13 +125,14 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
       catch { throw new HttpError(422,'channel_not_found'); }
     }
     requireUser(id);
+    if(!config.fixture)db.prepare('INSERT INTO channel_aliases(input,channel_id) VALUES(?,?) ON CONFLICT(input) DO UPDATE SET channel_id=excluded.channel_id').run(norm(input),channel.key);
     const existing = channelState(id).myChannels.some(c=>same(c,channel));
     transaction(()=>{
       // Replace a name-based tombstone when a resolved canonical ID is added.
       for (const row of settings(id)) if (row.key !== channel.key && same(row,channel)) db.prepare('DELETE FROM user_channels WHERE user_id=? AND key=?').run(id,row.key);
       writeSetting(id,channel,{blocked:0,removed:0});
     });
-    if (!config.fixture) {
+    if (!config.fixture && !existing) {
       try { await collector.collectChannel(channel.key); }
       catch { /* Keep the channel: the next full collection will retry it. */ }
     }
@@ -135,6 +159,7 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
       for (const table of ['user_hidden_videos','video_reports','bookmarks','user_channels','picks','comment_recs','reports','gimyo_comments','sessions']) db.prepare(`DELETE FROM ${table} WHERE user_id=?`).run(id);
       db.prepare('DELETE FROM users WHERE id=?').run(id);
     });
+    attempts.delete(id);
   }
   return { state, addBookmark, removeBookmark, reorder, addChannel, removeChannel, block, unblock, resetChannels, deleteAccount,hideVideo,unhideVideo,reportVideo };
 }

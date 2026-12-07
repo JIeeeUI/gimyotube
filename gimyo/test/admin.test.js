@@ -45,7 +45,7 @@ test('reports group by comment, sort by count and contain no identities',t=>{
 test('hide actions all open reports, restore returns live featured and writes audit',t=>{
   const f=setup(t);
   for(const id of ['video00','video01']) f.db.prepare('INSERT INTO videos(id,channel_id,channel_name,title,duration_sec,published_at,fetched_at,made_for_kids,embeddable) VALUES(?,?,?,?,?,?,?,?,1)')
-    .run(id,'default','default',id,60,new Date(now()).toISOString(),new Date(now()).toISOString(),0);
+    .run(id,'default','default',id,600,new Date(now()).toISOString(),new Date(now()).toISOString(),0);
   const feed=createFeed({db:f.db,defaultChannels:['default'],fixture:false,now});const picks=createPicks({db:f.db,feed,now});
   assert.deepEqual(picks.today({}).featured.video00.map(c=>c.id),[1,2]);
   f.admin.hide(1,1,'reason');assert.deepEqual(picks.today({}).featured.video00.map(c=>c.id),[2]);

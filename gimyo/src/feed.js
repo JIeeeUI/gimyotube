@@ -1,5 +1,6 @@
 ﻿const samples = require('../fixtures/videos.json');
 const {isVlog} = require('./content-filter');
+const {isShortVideo}=require('./short-video');
 const {forRow,loadRules} = require('./tag-pipeline');
 const channelProfiles = require('../default-channels');
 const { createHash, randomInt } = require('node:crypto');
@@ -43,16 +44,20 @@ function loadFixtures(db, { now = Date.now } = {}) {
 }
 function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now = Date.now, fixture } = {}) {
   const source=row=>row.channel_name!==undefined?row:db.prepare('SELECT * FROM videos WHERE id=?').get(row.id)||row;
-  const discoveryEligible=row=>{
+  const exclusions=()=>({
+    hidden:new Set(db.prepare('SELECT video_id FROM hidden_videos WHERE hidden=1').all().map(r=>r.video_id)),
+    playlist:new Set(db.prepare('SELECT video_id FROM excluded_playlist_videos WHERE fetched_at>=?').all(new Date(Number(now())-30*DAY).toISOString()).map(r=>r.video_id)),
+  });
+  const discoveryEligible=(row,excluded=exclusions())=>{
     const raw=source(row),result=forRow(raw);
-    return !result.excluded&&!result.hidden&&!isVlog(raw.title)&&!db.prepare('SELECT 1 FROM hidden_videos WHERE video_id=? AND hidden=1').get(row.id)&&!db.prepare('SELECT 1 FROM excluded_playlist_videos WHERE video_id=? AND fetched_at>=? LIMIT 1').get(row.id,new Date(Number(now())-30*DAY).toISOString());
+    return !result.excluded&&!result.hidden&&!isVlog(raw.title)&&!excluded.hidden.has(row.id)&&!excluded.playlist.has(row.id);
   };
   const offVisible=row=>discoveryEligible(row)&&!forRow(source(row)).hardOnly;
   const eligible = row => row.made_for_kids === 0 && row.embeddable === 1
     && (fixture === undefined || row.fixture === Number(fixture))
     && (row.fixture === 1 || Date.parse(row.fetched_at) >= Number(now()) - 30 * DAY);
-  function commentsFor(row) {
-    return db.prepare('SELECT id,text,time_links,like_count,fetched_at FROM yt_comments WHERE video_id=?').all(row.id)
+  function commentsFor(row, cached) {
+    return (cached || db.prepare('SELECT id,text,time_links,like_count,fetched_at FROM yt_comments WHERE video_id=?').all(row.id))
       .filter(c => row.fixture === 1 || Date.parse(c.fetched_at) >= Number(now()) - 30 * DAY)
       .map(c => ({ ...c, links: array(c.time_links).filter(n => typeof n === 'number' && Number.isFinite(n) && n >= 0) }))
       .sort((a,b) => Number(b.links.length > 0) - Number(a.links.length > 0) || b.like_count - a.like_count || a.id.localeCompare(b.id))
@@ -67,6 +72,7 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
       noTimestampNote: !selected.some(c => c.timeLinks.length > 0) };
   }
   function visibleRows(userId = null, hard) {
+    const excluded=exclusions();
     const own = userId === null ? [] : db.prepare('SELECT key,name,blocked,removed FROM user_channels WHERE user_id=?').all(userId);
     const hidden=new Set(userId===null?[]:db.prepare('SELECT video_id FROM user_hidden_videos WHERE user_id=?').all(userId).map(r=>r.video_id));
     const defaults = new Set(defaultChannels.map(normalized));
@@ -77,8 +83,8 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
     const matches = (setting, row) => [setting.key, setting.name].some(value => normalized(value) === normalized(row.channel_id) || normalized(value) === normalized(row.channel_name));
     return db.prepare('SELECT * FROM videos WHERE made_for_kids=0 ORDER BY published_at DESC,id').all().filter(row => {
       if(hidden.has(row.id))return false;
-      if (!discoveryEligible(row)) return false;
-      if (hard === false && !offVisible(row)) return false;
+      if (!discoveryEligible(row,excluded)) return false;
+      if (hard === false && forRow(row).hardOnly) return false;
       if (!eligible(row) || own.some(s => (s.blocked || s.removed) && matches(s, row))) return false;
       if (!defaults.has(normalized(row.channel_id)) && !defaults.has(normalized(row.channel_name)) && !own.some(s => !s.blocked && !s.removed && matches(s, row))) return false;
       return true;
@@ -88,10 +94,16 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
     const rows = visibleRows(userId,hard);
     return loadRules().hard_mode_config[hard === false ? 'off' : 'on'].ui_filter_chips.filter(tag => rows.some(row => matchesTag(row,searchText(tag))));
   }
-  function feedFor({ userId = null, tag = '', limit = 60, shuffle = false, seed, hard, offset = 0 } = {}) {
+  function feedFor({ userId = null, tag = '', q = '', noShorts = false, limit = 60, shuffle = false, seed, hard, offset = 0 } = {}) {
     const selected = new Set(normalizeTags(tag));
+    const keyword=searchText(q);
     const cap = Number.isInteger(Number(limit)) && Number(limit) > 0 ? Math.min(Number(limit), 100) : 60;
-    const rows = visibleRows(userId,hard).filter(row => !selected.size || forRow(row).tags.some(t=>selected.has(searchText(t).replace(/^#/, ''))));
+    const rows = visibleRows(userId,hard).filter(row => {
+      if(selected.size && !forRow(row).tags.some(t=>selected.has(searchText(t).replace(/^#/, ''))))return false;
+      if(keyword && ![row.title,row.channel_name].some(value=>searchText(value).includes(keyword)))return false;
+      if(noShorts && isShortVideo(row))return false;
+      return true;
+    });
     if (shuffle) {
       if (seed !== undefined) {
         const ranks = new Map(rows.map(row => [row.id, createHash('sha256').update(seed + ':' + row.id).digest('hex')]));
@@ -103,7 +115,9 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
     const hasMore=offset+cap<rows.length;
     rows.splice(0,offset);
     rows.splice(cap);
-    return { videos: rows.map(row => video(row, commentsFor(row))), hasMore,
+    const byVideo=new Map(rows.map(row=>[row.id,[]]));
+    if(rows.length)for(const c of db.prepare(`SELECT video_id,id,text,time_links,like_count,fetched_at FROM yt_comments WHERE video_id IN (${rows.map(()=>'?').join(',')})`).all(...rows.map(r=>r.id)))byVideo.get(c.video_id).push(c);
+    return { videos: rows.map(row => video(row, commentsFor(row,byVideo.get(row.id)))), hasMore,
       fetchedAt: rows.length ? rows.map(r => r.fetched_at).sort()[0] : null,
       stale: rows.some(r => r.fixture === 0 && Date.parse(r.fetched_at) <= Number(now()) - DAY) };
   }

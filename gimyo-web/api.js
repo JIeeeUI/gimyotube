@@ -165,6 +165,15 @@
     for (var i = 0; i < normalizedTags.length; i += 1) {
       query.append('tag', normalizedTags[i]);
     }
+    if (typeof opts.q === 'string') {
+      var cleanedQ = opts.q.trim().replace(/\s+/g, ' ');
+      if (cleanedQ) {
+        query.set('q', cleanedQ);
+      }
+    }
+    if (opts.noShorts === true) {
+      query.set('noShorts', '1');
+    }
     if (typeof opts.limit === 'number' && isFinite(opts.limit) && opts.limit > 0) {
       query.set('limit', String(Math.floor(opts.limit)));
     }
