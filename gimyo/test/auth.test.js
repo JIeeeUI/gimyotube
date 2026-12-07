@@ -93,6 +93,16 @@ async function server(t, env = {}, extra = {}) {
   }
   return { ...f, request };
 }
+test('S3 Google and dev ordinary logins persist seven days, ADMIN_EMAILS logins do not',async t=>{
+  const f=await server(t);
+  const dev=await f.request('/api/auth/dev','POST',{email:'ordinary@x.com'});
+  const google=await f.request('/api/auth/google','POST',{credential:token({email:'ordinary@x.com'})});
+  const admin=await f.request('/api/auth/google','POST',{credential:token()});
+  for(const response of [dev,google]){assert.equal(response.status,200);assert.match(response.setCookie,/Max-Age=604800(?:;|$)/);}
+  assert.equal(admin.status,200);assert.doesNotMatch(admin.setCookie,/Max-Age=/);
+  const logout=await f.request('/api/auth/logout','POST',undefined,google.cookie);
+  assert.match(logout.setCookie,/Max-Age=0/);assert.equal((await f.request('/api/me','GET',undefined,google.cookie)).data.user,null);
+});
 test('HTTP login rotates old session, resolves me and logout revokes cookie', async t => {
   const f = await server(t);
   assert.deepEqual((await f.request('/api/me')).data, { user: null });

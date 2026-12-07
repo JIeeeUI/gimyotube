@@ -110,13 +110,13 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
         const saveChannel = db.prepare('INSERT INTO channels(id,name,uploads_playlist_id,fetched_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,uploads_playlist_id=excluded.uploads_playlist_id,fetched_at=excluded.fetched_at');
         for (const c of channels.values()) saveChannel.run(c.channelId, c.title, c.uploadsPlaylistId, fetchedAt);
         for (const [input,id] of mappings) if (channels.has(id)) db.prepare('INSERT INTO default_channels(input,channel_id) VALUES(?,?) ON CONFLICT(input) DO UPDATE SET channel_id=excluded.channel_id').run(input,id);
-        const saveVideo = db.prepare(`INSERT INTO videos(id,channel_id,channel_name,title,duration_sec,published_at,tags,made_for_kids,embeddable,fetched_at,fixture)
-          VALUES(?,?,?,?,?,?,?,?,?,?,0) ON CONFLICT(id) DO UPDATE SET channel_id=excluded.channel_id,channel_name=excluded.channel_name,title=excluded.title,
-          duration_sec=excluded.duration_sec,published_at=excluded.published_at,tags=excluded.tags,made_for_kids=excluded.made_for_kids,embeddable=excluded.embeddable,fetched_at=excluded.fetched_at,fixture=0`);
+        const saveVideo = db.prepare(`INSERT INTO videos(id,channel_id,channel_name,title,duration_sec,published_at,tags,made_for_kids,embeddable,fetched_at,view_count,fixture)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,0) ON CONFLICT(id) DO UPDATE SET channel_id=excluded.channel_id,channel_name=excluded.channel_name,title=excluded.title,
+          duration_sec=excluded.duration_sec,published_at=excluded.published_at,tags=excluded.tags,made_for_kids=excluded.made_for_kids,embeddable=excluded.embeddable,fetched_at=excluded.fetched_at,view_count=excluded.view_count,fixture=0`);
         const returned = new Set(videos.map(v => v.id));
         for (const id of ids) if (!returned.has(id)) db.prepare('DELETE FROM videos WHERE id=? AND fixture=0').run(id);
         for (const v of videos) {
-          saveVideo.run(v.id,v.channelId,v.channelName,v.title,v.durationSec,v.publishedAt,JSON.stringify(v.tags),flag(v.madeForKids),flag(v.embeddable),fetchedAt);
+          saveVideo.run(v.id,v.channelId,v.channelName,v.title,v.durationSec,v.publishedAt,JSON.stringify(v.tags),flag(v.madeForKids),flag(v.embeddable),fetchedAt,Number.isSafeInteger(v.viewCount)&&v.viewCount>=0?v.viewCount:null);
           const result=runPipeline(v);
           db.prepare('UPDATE videos SET standard_tags=?,hard_only=?,pipeline_hidden=?,rules_version=? WHERE id=?')
             .run(JSON.stringify(result.tags),Number(result.hardOnly),Number(result.hidden),loadRules().meta.version,v.id);

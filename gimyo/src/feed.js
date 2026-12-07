@@ -68,6 +68,7 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
     const selected = candidates.filter(c => c.timeLinks.length < 5).slice(0,2);
     if (selected.length < 2) selected.push(...candidates.filter(c => c.timeLinks.length >= 5).slice(0,1));
     return { id: row.id, title: row.title, channelId: row.channel_id, channelName: row.channel_name, durationSec: row.duration_sec,
+      viewCount:Number.isSafeInteger(row.view_count)&&row.view_count>=0?row.view_count:null,
       publishedAt: row.published_at, tags: forRow(row).tags, comments: selected,
       noTimestampNote: !selected.some(c => c.timeLinks.length > 0) };
   }
