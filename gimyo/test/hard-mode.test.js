@@ -6,7 +6,7 @@ const time=Date.parse('2026-12-02T00:00:00Z');
 function setup(t){
  const db=openDb(':memory:');t.after(()=>db.close());
  db.exec("INSERT INTO users(id,email) VALUES(1,'a@test.test'),(2,'b@test.test')");
- for(let i=0;i<22;i++)db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,tags) VALUES(?,?,\'test\',\'기묘한 밤\',60,?,?,0,1,?)').run('video'+String(i).padStart(3,'0'),i<2?'사회 사건':'귀신 공포',new Date(time).toISOString(),new Date(time).toISOString(),JSON.stringify([i<2?'사건사고':'공포']));
+ for(let i=0;i<22;i++)db.prepare('INSERT INTO videos(id,title,channel_id,channel_name,duration_sec,published_at,fetched_at,made_for_kids,embeddable,tags) VALUES(?,?,\'test\',\'기묘한 밤\',600,?,?,0,1,?)').run('video'+String(i).padStart(3,'0'),i<2?'사회 사건':'귀신 공포',new Date(time).toISOString(),new Date(time).toISOString(),JSON.stringify([i<2?'사건사고':'공포']));
  const feed=createFeed({db,defaultChannels:['test'],now:()=>time,fixture:false});const picks=createPicks({db,feed,now:()=>time});
  return {db,feed,picks,comments:createComments({db,picks,now:()=>time})};
 }

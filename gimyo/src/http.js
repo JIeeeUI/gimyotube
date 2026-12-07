@@ -1,7 +1,10 @@
 const { readFile, realpath, stat } = require('node:fs/promises');
 const path = require('node:path');
+const {logError}=require('./safe-errors');
 
 const messages = {
+  bad_query: '검색어는 50자 이내로 입력하고 쇼츠 제외 값은 1로 지정해 주세요.',
+  channel_limit: '직접 추가한 채널은 최대 30개까지 등록할 수 있습니다.',
   bad_tag: '태그는 한 번에 14개까지 선택할 수 있습니다.',
   tunnel_needs_google_for_admin: '터널에서 운영자를 설정하려면 구글 로그인 설정이 필요합니다.',
   bad_offset: '시작 위치는 0부터 10000까지의 정수로 지정해 주세요.',
@@ -47,7 +50,9 @@ function csrfGuard(req, { tunnelMode = false } = {}) {
 }
 function securityHeaders(res) {
   res.setHeader('Cache-Control', 'no-store');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://accounts.google.com; frame-src https://www.youtube.com https://accounts.google.com; img-src 'self' data: https://i.ytimg.com; connect-src 'self'; style-src 'self' 'unsafe-inline'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://www.youtube.com https://accounts.google.com; frame-src https://www.youtube.com https://accounts.google.com; frame-ancestors 'none'; img-src 'self' data: https://i.ytimg.com; connect-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline'");
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 }
@@ -142,6 +147,7 @@ function createRouter() {
         if (await serveStatic(req, res, pathname, webDir, protectAdmin)) return;
         throw new HttpError(404, 'not_found');
       } catch (error) {
+        if(!(error instanceof HttpError)||error.status>=500)logError(error);
         req.resume();
         if (res.headersSent) { res.destroy(); return; }
         const known = error instanceof HttpError;

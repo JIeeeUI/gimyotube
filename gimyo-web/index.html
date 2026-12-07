@@ -18,11 +18,12 @@
           <span class="brand-title">기묘튜브</span>
         </button>
 
-        <button type="button" id="open-mypage-btn" class="icon-nav-btn" aria-label="내 페이지" title="내 페이지">
-          <svg class="person-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="open-mypage-btn" class="icon-nav-btn is-logged-out" aria-label="로그인" title="로그인">
+          <svg class="person-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="8" r="4"></circle>
             <path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"></path>
           </svg>
+          <span id="open-mypage-label" class="icon-nav-label">로그인</span>
         </button>
       </div>
     </header>
@@ -30,10 +31,13 @@
     <main class="main-content">
       <!-- 홈 -->
       <section id="view-home" class="view-section" aria-label="홈">
-        <section class="hard-mode-bar" aria-label="하드 모드 설정">
+        <section class="hard-mode-bar" aria-label="하드 모드 (공포·괴담 포함) 설정">
           <div class="hard-mode-copy">
-            <span id="hard-mode-label" class="hard-mode-label">하드 모드</span>
-            <p id="hard-mode-desc" class="hard-mode-desc">사건·실화·미스터리 채널만 보여요. 귀신·공포 영상은 숨겨요.</p>
+            <span id="hard-mode-label" class="hard-mode-label">하드 모드 (공포·괴담 포함)</span>
+            <p id="hard-mode-desc" class="hard-mode-desc">
+              <span id="hard-mode-desc-full" class="hard-mode-desc-full">켜면 귀신·공포·괴담 영상까지 함께 보여요. 꺼져 있으면 사건·실화·미스터리 채널만 보여요.</span>
+              <span id="hard-mode-desc-short" class="hard-mode-desc-short">켜면 귀신·공포·괴담도 보여요</span>
+            </p>
           </div>
           <button
             type="button"
@@ -51,7 +55,36 @@
           </button>
         </section>
 
-        <section class="tag-section" aria-label="태그 필터">
+        <section class="tag-section" aria-label="검색 및 태그 필터">
+          <div class="feed-filter-toolbar">
+            <form id="feed-search-form" class="feed-search-form" role="search" aria-label="영상 검색">
+              <div class="feed-search-input-wrap">
+                <input
+                  type="search"
+                  id="feed-search-input"
+                  class="text-input feed-search-input"
+                  placeholder="제목·채널 검색"
+                  maxlength="50"
+                  autocomplete="off"
+                  aria-label="영상 제목 또는 채널 검색"
+                >
+                <button
+                  type="button"
+                  id="feed-search-clear-btn"
+                  class="feed-search-clear-btn is-hidden"
+                  aria-label="검색어 지우기"
+                  title="검색어 지우기"
+                >×</button>
+              </div>
+              <button type="submit" id="feed-search-submit-btn" class="secondary-btn feed-search-submit-btn">검색</button>
+            </form>
+            <button
+              type="button"
+              id="no-shorts-toggle"
+              class="no-shorts-toggle is-active"
+              aria-pressed="true"
+            >쇼츠 제외</button>
+          </div>
           <div id="tag-list" class="tag-list"></div>
           <div id="active-tag-bar" class="active-tag-bar is-hidden">
             <div class="active-tag-bar-head">
@@ -94,7 +127,7 @@
             </p>
             <span id="feed-mode-badge" class="sample-mini-badge is-hidden">샘플 데이터</span>
           </div>
-          <p id="feed-status-notice" class="playback-notice is-hidden" role="status" aria-live="polite"></p>
+          <div id="feed-status-notice" class="playback-notice feed-status-notice is-hidden" role="status" aria-live="polite"></div>
           <div id="home-video-list" class="video-grid"></div>
           <div id="feed-load-more-sentinel" class="feed-load-more-sentinel" aria-hidden="true"></div>
           <div id="feed-load-more-status" class="feed-load-more-status is-hidden" role="status" aria-live="polite"></div>
@@ -376,7 +409,7 @@
                     >
                     <button type="submit" class="accent-btn">추가</button>
                   </form>
-                  <p id="my-channel-hard-mode-note" class="section-note is-hidden">직접 추가한 채널은 하드 모드 켜짐 상태에서 표시됩니다</p>
+                  <p id="my-channel-hard-mode-note" class="section-note is-hidden">직접 추가한 채널은 하드 모드 (공포·괴담 포함) 켜짐 상태에서 표시됩니다</p>
                   <ul id="my-channels-list" class="channel-list" tabindex="0" aria-label="내 채널 목록"></ul>
                 </section>
 
@@ -418,8 +451,8 @@
       </section>
     </main>
 
-    <footer class="app-footer">
-      <p id="app-footer-note">로컬 서버에 연결하고 있어요.</p>
+    <footer id="app-footer" class="app-footer is-hidden">
+      <p id="app-footer-note"></p>
     </footer>
   </div>
 
@@ -441,7 +474,8 @@
   <!-- 하단 알림 토스트 (숨기기 되돌리기 / 비로그인 잠금 안내 공용) -->
   <div id="hide-toast" class="hide-toast is-hidden" role="status" aria-live="polite">
     <span id="hide-toast-message" class="hide-toast-message"></span>
-    <button type="button" id="hide-toast-undo" class="hide-toast-undo">되돌리기</button>
+    <button type="button" id="hide-toast-undo" class="hide-toast-undo is-hidden">되돌리기</button>
+    <button type="button" id="hide-toast-login" class="hide-toast-undo is-hidden">로그인</button>
   </div>
 </body>
 </html>

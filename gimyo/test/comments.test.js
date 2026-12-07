@@ -12,7 +12,7 @@ function setup(t) {
   const db=openDb(':memory:');t.after(()=>db.close()); let time=initial;
   for(let i=1;i<=8;i++) db.prepare('INSERT INTO users(id,email) VALUES(?,?)').run(i,`user${i}@test.test`);
   for(const id of ['video00','video01']) db.prepare('INSERT INTO videos(id,channel_id,channel_name,title,duration_sec,published_at,fetched_at,made_for_kids,embeddable) VALUES(?,?,?,?,?,?,?,?,1)')
-    .run(id,'default','default',id,60,new Date(initial).toISOString(),new Date(initial).toISOString(),0);
+    .run(id,'default','default',id,600,new Date(initial).toISOString(),new Date(initial).toISOString(),0);
   const now=()=>time;
   const feed=createFeed({db,defaultChannels:['default'],fixture:false,now});
   const picks=createPicks({db,feed,now}); picks.today({});

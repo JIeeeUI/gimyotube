@@ -14,7 +14,7 @@ test('P2 legacy columns migrate safely; retag dry run never writes and apply bac
  assert.equal(fs.readdirSync(dir).filter(n=>n.includes('.bak-')).length,0);
  r=run(['--apply']);assert.equal(r.status,0,r.stderr);const report=JSON.parse(r.stdout);assert.equal(report.updated,1);assert.ok(fs.existsSync(report.backup));
  const back=new DatabaseSync(report.backup,{readOnly:true});assert.ok(!back.prepare('PRAGMA table_info(videos)').all().some(c=>c.name==='standard_tags'));back.close();
- db=openDb(file);const row=db.prepare('SELECT * FROM videos').get();assert.equal(row.tags,'["UFO"]');assert.equal(row.rules_version,'1.1.0');assert.ok(!JSON.parse(row.standard_tags).includes('UFO'));db.close();
+ db=openDb(file);const row=db.prepare('SELECT * FROM videos').get();assert.equal(row.tags,'["UFO"]');assert.equal(row.rules_version,require('../src/tag-pipeline').loadRules().meta.version);assert.ok(!JSON.parse(row.standard_tags).includes('UFO'));db.close();
 });
 test('P2 legacy plus removed channel signature promotes without fetching; additions and 24h still refresh',async t=>{
  const db=openDb(':memory:');t.after(()=>db.close());const inputs=roster.map(c=>c.input),retired=roster.retiredInputs;
@@ -31,5 +31,5 @@ test('P2 collection saves pipeline fields and skips excluded channel before uplo
  const db=openDb(':memory:');t.after(()=>db.close());let uploads=0;
  const youtube={stats:{calls:0},resolveChannel:async input=>({channelId:input,title:input,uploadsPlaylistId:input}),listUploadIds:async input=>{uploads++;return [input];},getVideos:async ids=>ids.map(id=>({id,channelId:id,channelName:id,title:'수능 응원',tags:[],durationSec:60,publishedAt:'2026-12-03',madeForKids:false,embeddable:true})),getComments:async()=>[]};
  await createCollector({db,youtube,config:{defaultChannels:['딱봐도','윤시원']}}).refresh();assert.equal(uploads,1);
- const rows=db.prepare('SELECT * FROM videos').all();assert.equal(rows.length,1);assert.equal(rows[0].pipeline_hidden,1);assert.equal(rows[0].rules_version,'1.1.0');
+ const rows=db.prepare('SELECT * FROM videos').all();assert.equal(rows.length,1);assert.equal(rows[0].pipeline_hidden,1);assert.equal(rows[0].rules_version,require('../src/tag-pipeline').loadRules().meta.version);
 });

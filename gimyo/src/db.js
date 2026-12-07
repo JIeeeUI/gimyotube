@@ -7,6 +7,7 @@ function openDb(file) {
   const db = new DatabaseSync(file);
   try {
     db.exec(`
+      PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
       PRAGMA foreign_keys = ON;
       BEGIN;
@@ -20,6 +21,7 @@ function openDb(file) {
         video_ids TEXT NOT NULL, PRIMARY KEY(date,hard)
       );
       CREATE TABLE IF NOT EXISTS default_channels (input TEXT PRIMARY KEY, channel_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS channel_aliases (input TEXT PRIMARY KEY, channel_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS users (
         id INTEGER PRIMARY KEY AUTOINCREMENT, google_sub TEXT UNIQUE, email TEXT NOT NULL,
         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -103,11 +105,17 @@ function openDb(file) {
         text TEXT NOT NULL, like_count INTEGER NOT NULL DEFAULT 0,
         time_links TEXT NOT NULL DEFAULT '[]', fetched_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS comment_fetches (
+        video_id TEXT PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+        fetched_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS hidden_videos (
         video_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', channel_name TEXT NOT NULL DEFAULT '',
         hidden_at TEXT NOT NULL, hidden_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
         hidden INTEGER NOT NULL DEFAULT 1
       );
+      CREATE INDEX IF NOT EXISTS yt_comments_video_id ON yt_comments(video_id);
+      CREATE INDEX IF NOT EXISTS excluded_playlist_video_date ON excluded_playlist_videos(video_id,fetched_at);
       CREATE TABLE IF NOT EXISTS audit_log (
         id INTEGER PRIMARY KEY, actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
         actor_email TEXT NOT NULL, action TEXT NOT NULL, target_id TEXT, detail TEXT NOT NULL DEFAULT '',

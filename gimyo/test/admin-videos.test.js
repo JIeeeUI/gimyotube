@@ -12,7 +12,7 @@ function setup(t){
  const db=openDb(':memory:');t.after(()=>db.close());const now=()=>Date.parse('2026-12-03T00:00:00Z');
  const config=loadConfig({DB_PATH:':memory:',ADMIN_EMAILS:'admin@test.test,admin2@test.test',GOOGLE_CLIENT_ID:'test',DEFAULT_CHANNELS:'sample',YOUTUBE_API_KEY:'invalid-test-key'});
  db.exec("INSERT INTO users(id,email,google_sub) VALUES(1,'admin@test.test','verified'),(2,'user@test.test','other'),(3,'admin2@test.test',NULL)");
- for(let i=0;i<4;i++)db.prepare("INSERT INTO videos(id,channel_id,channel_name,title,published_at,fetched_at,duration_sec,made_for_kids,embeddable) VALUES(?,?,?,?,?,?,60,0,1)").run(`sample0000${i}`,"sample","기묘한 밤","story",new Date(now()).toISOString(),new Date(now()).toISOString());
+ for(let i=0;i<4;i++)db.prepare("INSERT INTO videos(id,channel_id,channel_name,title,published_at,fetched_at,duration_sec,made_for_kids,embeddable) VALUES(?,?,?,?,?,?,600,0,1)").run(`sample0000${i}`,"sample","기묘한 밤","story",new Date(now()).toISOString(),new Date(now()).toISOString());
  const feed=createFeed({db,defaultChannels:['sample'],now,fixture:false});
  return {db,now,config,feed,picks:createPicks({db,feed,now}),admin:createAdmin({db,config,now})};
 }
