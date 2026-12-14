@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Pager = require('./feed-pager.js');
+const Pager = require('../../gimyo-web/feed-pager.js');
 
 function makeVideo(id) {
   return { id, title: '영상 ' + id, channelName: '테스트채널' };

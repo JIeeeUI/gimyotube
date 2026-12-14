@@ -189,10 +189,10 @@ vlog/브이로그 제목은 공포 신호가 있어도 홈에서 제외하고, �
 - 옵션 A 규칙: `docs/gimyotube-rules-optionA.json`, 실행 원본 `gimyo/config/tag-rules.json`이다.
 - 옵션 A 계획: `docs/superpowers/plans/2026-12-03-gimyo-tag-pipeline-option-a.md`다. 체크박스를 실제 증거 없이 완료로 바꾸지 않는다.
 - 실행 안내: `docs/gimyo-local-run.md`, `.env.example`이다. 일부 이전 수치가 남을 수 있으므로 실제 코드와 대조한다.
-- 결정 이력: `gimyo-tube-decisions.md`다. 이전 태그·하드 모드 규칙은 옵션 A가 대체한다.
+- 결정 이력: `docs/archive/gimyo-tube-decisions.md`다. 이전 태그·하드 모드 규칙은 옵션 A가 대체한다.
 - 이전 인계: `docs/2026-12-02-codex-claude-handoff.md`다. 당시 Git 루트·미추적 상태는 현재 별도 저장소 상태와 다르다.
-- 과거 검증/검토: `docs/gimyo-hard-mode-review-2026-12-02.md`, `docs/gimyo-hard-mode-off-visible-v2-2026-12-02.md`, `docs/superpowers/reviews/2026-12-02-gimyo-security-review.md`다. 현재 상태 보증이 아니다.
-- 미추적 `gimyo/reports/option-a-copy-validation.json`과 구형 태그 인계 자료는 현재 Git 상태에 존재한다. 이번 인수에서는 보고서 내용을 독립 검증하지 않았다.
+- 과거 검증/검토: `docs/archive/gimyo-hard-mode-review-2026-12-02.md`, `docs/archive/gimyo-hard-mode-off-visible-v2-2026-12-02.md`, `docs/superpowers/reviews/2026-12-02-gimyo-security-review.md`다. 현재 상태 보증이 아니다.
+- 일회성 검증 보고서 `gimyo/reports/option-a-copy-validation.json`은 삭제했으며 원본은 Git 이력(`7b2ab21`)에 남아 있다. 이번 인수에서는 보고서 내용을 독립 검증하지 않았다.
 
 ## 15. 다음 진행자의 순서
 

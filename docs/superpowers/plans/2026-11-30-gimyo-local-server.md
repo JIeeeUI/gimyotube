@@ -282,7 +282,7 @@ docs/gimyo-local-run.md      # 실행·운영 안내
 
 ### Task 14: 실행 안내와 문서 정리 — Claude
 
-**Files:** Create `.env.example`, `docs/gimyo-local-run.md`; Modify `docs/superpowers/specs/2026-11-24-gimyo-tube-tag-board-design.md`(구현 단계·현재 구현 갱신), `gimyo-tube-decisions.md`(구현 상태).
+**Files:** Create `.env.example`, `docs/gimyo-local-run.md`; Modify `docs/superpowers/specs/2026-11-24-gimyo-tube-tag-board-design.md`(구현 단계·현재 구현 갱신), `docs/archive/gimyo-tube-decisions.md`(구현 상태).
 
 - [ ] **Step 1: `.env.example` 작성** — 변수 이름과 설명만(값 없음): `YOUTUBE_API_KEY`, `GOOGLE_CLIENT_ID`, `ADMIN_EMAILS`, `PORT`, `DEV_LOGIN`, `FIXTURE`, `DB_PATH`.
 - [ ] **Step 2: 실행 안내 작성** — PowerShell 기준 실행 명령(`npm run gimyo`), 처음 한 번 해야 할 일(구글 클라우드 OAuth 클라이언트 ID 만들기: 승인된 JavaScript 원본에 `http://localhost:3000`), `.env` 만드는 법, 시험 모드(`FIXTURE=1 DEV_LOGIN=1`), 운영자 화면 주소와 접속 조건, 데이터 위치(`data/gimyo.db`)와 지우는 법, 문제 해결(401 키 오류 등).

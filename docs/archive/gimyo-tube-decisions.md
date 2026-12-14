@@ -105,10 +105,10 @@
 - `[미확인]` **구 설계 문서 갱신 여부**: 구 초안(`2026-11-24-gimyo-tube-tag-board-design.md`)을 최신 결정으로 덮어쓸지 참고 기록으로 남길지 미확정이다.
 
 ## 8. 파일 위치 목록
-- `[확인됨]` 종합 결정 문서(본 문서): `D:\J\04\gimyo-tube-decisions.md`
+- `[확인됨]` 종합 결정 문서(본 문서): `D:\J\04\docs\archive\gimyo-tube-decisions.md`
 - `[확인됨]` **전체 인수인계(최신, 에이전트용, 2026-12-03)**: `D:\J\04\docs\2026-12-03-gimyo-project-handoff.md` — 구조·실행·규칙·결정·검증 기준·남은 일을 한곳에 정리함
-- `[확인됨]` 3자 토론 객관 기록 — 초기 설계(쉬운 말 요약 포함): `D:\J\04\gimyo-tube-3way-debate-record.md`
-- `[확인됨]` 3자 토론 객관 기록 — 내 페이지·북마크·보관함: `D:\J\04\gimyo-tube-mypage-debate-record.md`
+- `[확인됨]` 3자 토론 객관 기록 — 초기 설계(쉬운 말 요약 포함): `D:\J\04\docs\archive\gimyo-tube-3way-debate-record.md`
+- `[확인됨]` 3자 토론 객관 기록 — 내 페이지·북마크·보관함: `D:\J\04\docs\archive\gimyo-tube-mypage-debate-record.md`
 - `[확인됨]` 3자 토론 원문 기록(2026-11-25): `D:\J\04\docs\debate\2026-11-25-gimyo-tube-debate-transcript.md`
 - `[확인됨]` 구 설계 초안(참고용, 최신 결정 우선): `D:\J\04\docs\superpowers\specs\2026-11-24-gimyo-tube-tag-board-design.md` (이전 문서: `2026-11-23-youtube-highlight-finder-design.md`, `docs\superpowers\plans\2026-11-23-youtube-highlight-finder.md`)
 - `[확인됨]` 현재 웹페이지(`D:\J\04\gimyo-web\`): `index.html`, `style.css`, `app.js`, `api.js`, `admin.html`, `admin.js`(`sample-data.js`는 더 이상 쓰이지 않음)

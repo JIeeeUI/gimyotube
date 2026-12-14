@@ -552,15 +552,6 @@
     loadFeed();
   }
 
-  function clearAllActiveTags() {
-    if (uiState.activeTags.length === 0) {
-      return;
-    }
-    uiState.activeTags = [];
-    syncTodayPickAutoCollapse();
-    loadFeed();
-  }
-
   function buildYouTubeUrl(video, timeStr) {
     var seconds = parseTimeToSeconds(timeStr);
     var ytId = getYouTubeVideoId(video);
@@ -881,10 +872,6 @@
 
   function getVisibleFeedVideos() {
     return serverState.feedVideos.slice();
-  }
-
-  function getVisibleAllVideos() {
-    return serverState.allVideos.slice();
   }
 
   function isBookmarked(videoId) {
@@ -2701,25 +2688,6 @@
     return svg;
   }
 
-  function createBookmarkToggleButton(videoId, extraClass) {
-    var saved = isBookmarked(videoId);
-    var btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'bookmark-btn' + (extraClass ? ' ' + extraClass : '');
-    btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
-    btn.setAttribute('data-bookmark-video-id', videoId);
-    btn.appendChild(createBookmarkSvgElement(saved));
-
-    var textSpan = document.createElement('span');
-    textSpan.textContent = saved ? '보관함에서 빼기' : '보관함에 담기';
-    btn.appendChild(textSpan);
-
-    btn.addEventListener('click', function () {
-      toggleBookmark(videoId);
-    });
-    return btn;
-  }
-
   function createBookmarkIconButton(videoId) {
     var saved = isBookmarked(videoId);
     var label = saved ? '보관함에서 빼기' : '보관함에 담기';
@@ -2972,16 +2940,6 @@
     wrap.appendChild(triggerBtn);
     wrap.appendChild(menuEl);
     return wrap;
-  }
-
-  function createYouTubeLinkElement(video, timeStr, extraClass) {
-    var a = document.createElement('a');
-    a.className = 'youtube-link-btn' + (extraClass ? ' ' + extraClass : '');
-    a.href = buildYouTubeUrl(video, timeStr);
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.textContent = '유튜브에서 보기';
-    return a;
   }
 
   function truncateCommentText(text, maxCodePoints) {
