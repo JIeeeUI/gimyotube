@@ -3,6 +3,8 @@ const path = require('node:path');
 const {logError}=require('./safe-errors');
 
 const messages = {
+  bookmark_limit: '보관함에는 영상을 최대 500개까지 저장할 수 있습니다.',
+  hidden_limit: '영상은 최대 1000개까지 숨길 수 있습니다.',
   bad_query: '검색어는 50자 이내로 입력하고 쇼츠 제외 값은 1로 지정해 주세요.',
   channel_limit: '직접 추가한 채널은 최대 30개까지 등록할 수 있습니다.',
   bad_tag: '태그는 한 번에 14개까지 선택할 수 있습니다.',
@@ -33,7 +35,10 @@ class HttpError extends Error {
   constructor(status, code) { super(messages[code]); this.status = status; this.code = code; }
 }
 const tunnelHost = /^[a-z0-9-]+\.trycloudflare\.com$/;
-const proxyHeaders = new Set(['cf-connecting-ip','cf-ray','x-forwarded-for','x-forwarded-host','forwarded']);
+const proxyHeaders = new Set([
+  'cf-connecting-ip','cf-ray','x-forwarded-for','x-forwarded-host','forwarded',
+  'x-real-ip','true-client-ip','x-client-ip','via','x-forwarded-proto',
+]);
 function isProxied(req) {
   if (Object.keys(req?.headers || {}).some(name=>proxyHeaders.has(name.toLowerCase()))) return true;
   return (req?.rawHeaders || []).some((name,index)=>index%2===0 && proxyHeaders.has(name.toLowerCase()));

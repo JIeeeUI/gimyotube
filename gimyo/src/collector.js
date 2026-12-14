@@ -1,8 +1,10 @@
 const { AppError } = require('./youtube');
+const { logError } = require('./safe-errors');
 const { createHash } = require('node:crypto');
 const {runPipeline,loadRules}=require('./tag-pipeline');
 const exclusionProfiles = require('../default-channels').filter(c=>c.excludedPlaylistId);
 const DAY = 864e5;
+class LoggedStorageError extends AppError {}
 const flag = value => value === true ? 1 : value === false ? 0 : null;
 
 function createCollector({ db, youtube, config, now = Date.now, defaultChannels = config.defaultChannels }) {
@@ -29,6 +31,11 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
   let pending = null;
   let queue = Promise.resolve();
   const channelJobs = new Map();
+  function rollback(error) {
+    logError(error);
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw new LoggedStorageError('internal');
+  }
   function purgeExpired() {
     const cutoff = new Date(Number(now()) - 30 * DAY).toISOString();
     db.exec('BEGIN');
@@ -38,7 +45,9 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
       db.prepare('DELETE FROM channels WHERE fetched_at < ?').run(cutoff);
       db.prepare('DELETE FROM excluded_playlist_videos WHERE fetched_at < ?').run(cutoff);
       db.exec('COMMIT');
-    } catch (error) { db.exec('ROLLBACK'); throw new AppError('internal'); }
+    } catch (error) {
+      rollback(error);
+    }
   }
   async function collect(inputs, fullRefresh) {
     const collectedSignature = fullRefresh ? signature(defaultChannels) : null;
@@ -97,7 +106,7 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
             completed.add(video.id);
           }catch(error){
             if(error instanceof AppError&&['quota','auth'].includes(error.kind))fatal=error;
-            // Nonfatal per-video errors keep the existing empty-comment behavior.
+            // Incomplete fetches keep both the cached comments and their old timestamp.
           }
         }
       }
@@ -120,11 +129,10 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
           const result=runPipeline(v);
           db.prepare('UPDATE videos SET standard_tags=?,hard_only=?,pipeline_hidden=?,rules_version=? WHERE id=?')
             .run(JSON.stringify(result.tags),Number(result.hardOnly),Number(result.hidden),loadRules().meta.version,v.id);
-          if(!recent.has(v.id)){
+          if (completed.has(v.id)) {
             db.prepare('DELETE FROM yt_comments WHERE video_id=?').run(v.id);
-            db.prepare('DELETE FROM comment_fetches WHERE video_id=?').run(v.id);
+            db.prepare('INSERT INTO comment_fetches(video_id,fetched_at) VALUES(?,?) ON CONFLICT(video_id) DO UPDATE SET fetched_at=excluded.fetched_at').run(v.id,fetchedAt);
           }
-          if(completed.has(v.id))db.prepare('INSERT INTO comment_fetches(video_id,fetched_at) VALUES(?,?) ON CONFLICT(video_id) DO UPDATE SET fetched_at=excluded.fetched_at').run(v.id,fetchedAt);
         }
         const saveComment = db.prepare('INSERT INTO yt_comments(id,video_id,text,like_count,time_links,fetched_at) VALUES(?,?,?,?,?,?)');
         for (const c of comments.values()) saveComment.run(c.id,c.videoId,c.text,c.likeCount,JSON.stringify(c.timeLinks),fetchedAt);
@@ -143,9 +151,12 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
           saveState.run('collection_playlists',JSON.stringify(exclusionProfiles.map(c=>[c.input,c.excludedPlaylistId]).sort()));
         }
         db.exec('COMMIT');
-      } catch { db.exec('ROLLBACK'); throw new AppError('internal'); }
+      } catch (error) {
+        rollback(error);
+      }
       return { skipped, videos: videos.length, comments: comments.size, stats: { calls: youtube.stats.calls - start },...(incomplete?{incomplete:true}:{}) };
     } catch (error) {
+      if (!(error instanceof LoggedStorageError)) logError(error);
       const safe = new AppError(error instanceof AppError ? error.kind : 'internal');
       safe.skipped = skipped;
       safe.stats = { calls: youtube.stats.calls - start };

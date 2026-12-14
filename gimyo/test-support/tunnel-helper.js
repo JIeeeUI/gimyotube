@@ -5,10 +5,10 @@ const os=require('node:os');
 const path=require('node:path');
 const {loadConfig}=require('../src/config');
 const {createApp}=require('../server');
-async function setup(t,env={}){
+async function setup(t,env={},configOverrides={}){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'gimyo-tunnel-'));
  for(const name of ['index.html','admin.html','admin.js'])fs.writeFileSync(path.join(dir,name),'test content');
- const config={...loadConfig({DB_PATH:':memory:',PORT:'0',FIXTURE:'1',DEV_LOGIN:'1',...env}),webDir:dir};
+ const config={...loadConfig({DB_PATH:':memory:',PORT:'0',FIXTURE:'1',DEV_LOGIN:'1',...env}),...configOverrides,webDir:dir};
  const app=createApp(config,{fetchImpl:async()=>{throw Error('network forbidden');}});
  await new Promise(r=>app.listen(0,'127.0.0.1',r));const port=app.address().port;
  function req(url,headers={},method='GET',body){return new Promise((resolve,reject)=>{

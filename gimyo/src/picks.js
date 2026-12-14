@@ -21,7 +21,7 @@ function createPicks({ db, feed, now = Date.now }) {
       // Votes are stored per video/date, shared across modes. Any vote for either slot freezes the pair.
       if(ids.some(id=>db.prepare('SELECT 1 FROM picks WHERE date=? AND video_id=? LIMIT 1').get(date,id)))return row;
       const hash=id=>createHash('sha256').update(`${date}:${Number(hard)}:${id}`).digest('hex');
-      const replacements=feed.feedFor({userId:null,limit:100,hard}).videos.map(v=>v.id)
+      const replacements=feed.feedFor({userId:null,limit:100,hard,noShorts:true}).videos.map(v=>v.id)
         .filter(id=>!ids.includes(id)).sort((a,b)=>hash(a).localeCompare(hash(b))||a.localeCompare(b));
       if(replacements.length<ids.filter(hidden).length)return row;
       const next=ids.map(id=>hidden(id)?replacements.shift():id);

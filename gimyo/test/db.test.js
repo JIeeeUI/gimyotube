@@ -8,7 +8,8 @@ const { openDb, kstDate } = require('../src/db');
 test('memory database creates all tables and enables foreign keys', t => {
   const db = openDb(':memory:'); t.after(() => db.close());
   const names = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name);
-  for (const name of ['users','sessions','user_channels','bookmarks','picks','daily_pairs','gimyo_comments','comment_recs','reports','videos','yt_comments','channels','audit_log']) assert.ok(names.includes(name), name);
+  for (const name of ['users','sessions','user_channels','bookmarks','picks','daily_pair_sets','gimyo_comments','comment_recs','reports','videos','yt_comments','channels','audit_log']) assert.ok(names.includes(name), name);
+  assert.equal(names.includes('daily_pairs'),false);
   assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
 });
 test('duplicate recommendations and reports are constrained; account deletion cascades', t => {

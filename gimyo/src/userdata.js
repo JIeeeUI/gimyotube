@@ -61,7 +61,12 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
   }
   function hideVideo(id,video) {
     requireUser(id);strictVideoId(video);
-    db.prepare('INSERT INTO user_hidden_videos(user_id,video_id,hidden_at) VALUES(?,?,?) ON CONFLICT(user_id,video_id) DO NOTHING').run(id,video,new Date(Number(now())).toISOString());
+    const { changes } = db.prepare(`INSERT INTO user_hidden_videos(user_id,video_id,hidden_at)
+      SELECT ?,?,? WHERE (SELECT count(*) FROM user_hidden_videos WHERE user_id=?) < 1000
+      ON CONFLICT(user_id,video_id) DO NOTHING`).run(id,video,new Date(Number(now())).toISOString(),id);
+    if (!changes && !db.prepare('SELECT 1 FROM user_hidden_videos WHERE user_id=? AND video_id=?').get(id,video)) {
+      throw new HttpError(409,'hidden_limit');
+    }
   }
   function unhideVideo(id,video) {
     requireUser(id);strictVideoId(video);db.prepare('DELETE FROM user_hidden_videos WHERE user_id=? AND video_id=?').run(id,video);
@@ -81,9 +86,12 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
   }
   function addBookmark(id, video) {
     requireUser(id); videoId(video);
-    db.prepare(`INSERT INTO bookmarks(user_id,video_id,position,saved_at)
-      SELECT ?,?,coalesce(max(position),-1)+1,? FROM bookmarks WHERE user_id=?
+    const { changes } = db.prepare(`INSERT INTO bookmarks(user_id,video_id,position,saved_at)
+      SELECT ?,?,coalesce(max(position),-1)+1,? FROM bookmarks WHERE user_id=? HAVING count(*) < 500
       ON CONFLICT(user_id,video_id) DO NOTHING`).run(id,video,new Date(Number(now())).toISOString(),id);
+    if (!changes && !db.prepare('SELECT 1 FROM bookmarks WHERE user_id=? AND video_id=?').get(id,video)) {
+      throw new HttpError(409,'bookmark_limit');
+    }
   }
   function removeBookmark(id, video) {
     requireUser(id); videoId(video); db.prepare('DELETE FROM bookmarks WHERE user_id=? AND video_id=?').run(id,video);
@@ -94,10 +102,24 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
     if (!Array.isArray(ids) || ids.length !== current.length || new Set(ids).size !== ids.length || ids.some(v=>!current.includes(v))) throw new HttpError(400,'bad_order');
     transaction(()=>{ const set = db.prepare('UPDATE bookmarks SET position=? WHERE user_id=? AND video_id=?'); ids.forEach((v,i)=>set.run(i,id,v)); });
   }
-  function addChannel(id, input) {
+  async function addChannel(id, input) {
+    const deadline = Number(now()) + 20000;
     const job=(channelQueues.get(id)||Promise.resolve()).then(()=>addChannelOnce(id,input));
     const tail=job.catch(()=>{}).finally(()=>{if(channelQueues.get(id)===tail)channelQueues.delete(id);});
-    channelQueues.set(id,tail);return job;
+    channelQueues.set(id,tail);
+    const result = await job;
+    if (result.created) {
+      // Only the response wait expires. The collector keeps its queued job.
+      let timer;
+      try {
+        await Promise.race([
+          collector.collectChannel(result.channel.key),
+          new Promise(resolve => { timer = setTimeout(resolve, Math.max(0, deadline - Number(now()))); }),
+        ]);
+      } catch { /* Keep the channel: the next full collection will retry it. */ }
+      finally { clearTimeout(timer); }
+    }
+    return result;
   }
   async function addChannelOnce(id, input) {
     requireUser(id); input = inputText(input);
@@ -132,10 +154,6 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
       for (const row of settings(id)) if (row.key !== channel.key && same(row,channel)) db.prepare('DELETE FROM user_channels WHERE user_id=? AND key=?').run(id,row.key);
       writeSetting(id,channel,{blocked:0,removed:0});
     });
-    if (!config.fixture && !existing) {
-      try { await collector.collectChannel(channel.key); }
-      catch { /* Keep the channel: the next full collection will retry it. */ }
-    }
     return { channel, created: !existing && !config.fixture };
   }
   function removeChannel(id, key) {

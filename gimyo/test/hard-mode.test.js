@@ -15,6 +15,8 @@ test('P3 hard mode uses pipeline output and four allowed channels',()=>{const {r
 test('H2 mode pairs persist separately, writes accept either existing pair, one vote per day',t=>{
  const f=setup(t);assert.equal(f.feed.feedFor().videos.length,22);assert.equal(f.feed.feedFor({hard:false}).videos.length,2);
  assert.throws(()=>f.comments.create(1,'video000','아직 후보가 없습니다'),e=>e.code==='not_candidate');
+ // Simulate an older database. New databases only create daily_pair_sets.
+ f.db.exec("CREATE TABLE daily_pairs(date TEXT PRIMARY KEY, video_ids TEXT NOT NULL, featured_comment_ids TEXT NOT NULL DEFAULT '{}')");
  f.db.exec("INSERT INTO daily_pairs(date,video_ids,featured_comment_ids) VALUES('2026-12-02','[\"legacy01\",\"legacy02\"]','{\"legacy01\":[999]}')");
  const legacy=f.db.prepare('SELECT * FROM daily_pairs').all();
  const off=f.picks.today({hard:false}),on=f.picks.today({hard:true});

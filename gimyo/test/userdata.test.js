@@ -194,3 +194,64 @@ test('S2 legacy reused user ID has a fresh comment rate limit after HTTP withdra
   f.cookies[2]=`gimyo_sid=${f.sessions.create(id)}`;
   assert.equal((await f.req('/api/comments','POST',{videoId,text:'new user'},2)).status,201);
 });
+
+test('adding a channel responds within 20s during full refresh and collection continues', async t => {
+  const {createCollector}=require('../src/collector');
+  const db=openDb(':memory:'); t.after(()=>db.close());
+  db.exec("INSERT INTO users(id,email) VALUES(1,'user@test.test')");
+  const gate=Promise.withResolvers(), started=Promise.withResolvers();
+  const config={fixture:false,defaultChannels:['Default']};
+  const youtube={
+    stats:{calls:0},
+    async resolveChannel(input) {
+      if(input==='Default'){started.resolve();await gate.promise;}
+      const id=input==='Default'?'Default':'UCnew';
+      return {channelId:id,title:id,uploadsPlaylistId:id};
+    },
+    listUploadIds:async id=>id==='Default'?[]:['newvid1'],
+    getVideos:async ids=>ids.map(id=>({id,channelId:'UCnew',channelName:'UCnew',title:'미스터리',
+      durationSec:600,publishedAt:new Date(now).toISOString(),tags:[],madeForKids:false,embeddable:true})),
+    getComments:async()=>[]
+  };
+  const collector=createCollector({db,youtube,config,now:()=>now});
+  const data=createUserData({db,collector,youtube,config});
+  const full=collector.refresh();
+  await started.promise;
+  t.mock.timers.enable({apis:['setTimeout']});
+  let response;
+  const added=data.addChannel(1,'@new').then(result=>response=result);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(data.state(1).myChannels.some(c=>c.key==='UCnew'));
+  t.mock.timers.tick(20000);
+  await new Promise(resolve=>setImmediate(resolve));
+  try {
+    assert.equal(response?.created,true);
+    assert.equal(db.prepare('SELECT count(*) n FROM videos').get().n,0);
+  } finally {
+    gate.resolve();
+    await Promise.all([full,added]);
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.equal(db.prepare('SELECT channel_id FROM videos WHERE id=?').get('newvid1')?.channel_id,'UCnew');
+});
+
+for (const [table,limit,code] of [['bookmarks',500,'bookmark_limit'],['user_hidden_videos',1000,'hidden_limit']]) {
+  test(table+' caps new items per user and permits retries at capacity', async t=>{
+    const {db,req}=await setup(t);
+    const bookmarks=table==='bookmarks';
+    const insert=db.prepare(bookmarks
+      ? "INSERT INTO bookmarks(user_id,video_id,position,saved_at) VALUES(1,?,?,'old')"
+      : "INSERT INTO user_hidden_videos(user_id,video_id,hidden_at) VALUES(1,?,?)");
+    for(let i=1;i<limit;i++)insert.run(String(i).padStart(11,'0'),i);
+    const save=(videoId,user=1)=>bookmarks
+      ? req('/api/me/bookmarks/'+videoId,'PUT',undefined,user)
+      : req('/api/me/hidden-videos','POST',{videoId},user);
+    for(let i=0;i<2;i++)assert.equal((await save('missing0001')).status,204);
+    const result=await save('missing0002');
+    assert.equal(result.status,409);
+    assert.equal(result.data.error.code,code);
+    assert.match(result.data.error.message,new RegExp(limit+'개'));
+    assert.equal(db.prepare('SELECT count(*) n FROM '+table+' WHERE user_id=1').get().n,limit);
+    assert.equal((await save('missing0002',2)).status,204);
+  });
+}

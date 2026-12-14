@@ -80,3 +80,14 @@ test('HTTP public today and authenticated concurrent picks follow contract', asy
   for(const response of responses) await response.arrayBuffer();
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM picks').get().n,1);
 });
+
+test('a short cannot replace a hidden daily pick', t=>{
+  const f=setup(t);
+  const [first]=f.picks.today().pair;
+  f.add('short01');
+  f.db.exec("UPDATE videos SET duration_sec=30 WHERE id='short01'");
+  f.db.prepare("INSERT INTO hidden_videos(video_id,hidden_at) VALUES(?,?)").run(first.id,new Date(initial).toISOString());
+  assert.equal(f.picks.today().pair,null);
+  f.add('long001');
+  assert.equal(f.picks.today().pair[0].id,'long001');
+});

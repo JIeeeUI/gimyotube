@@ -14,7 +14,8 @@ test('T1 exact tunnel flag and anchored Host allowlist',async t=>{
  assert.throws(()=>hostGuard({headers:{host:'x.trycloudflare.com'}}),e=>e.code==='bad_host');
 });
 test('T1 tunnel HTTPS origin permits login bookmark and comment writes but rejects mismatches',async t=>{
- const {req}=await setup(t,{TUNNEL_MODE:'1'});
+ // Inject login only for the origin and cookie tests, bypassing the startup policy.
+ const {req}=await setup(t,{TUNNEL_MODE:'1'},{devLogin:true});
  const headers={Host:'abc-1.trycloudflare.com',Origin:'https://abc-1.trycloudflare.com','X-Gimyo':'1'};
  const login=await req('/api/auth/dev',headers,'POST',{email:'user@test.test'});assert.equal(login.status,200);
  headers.Cookie=login.headers['set-cookie'][0].split(';')[0];
@@ -30,7 +31,7 @@ test('T1 tunnel HTTPS origin permits login bookmark and comment writes but rejec
 });
 test('T1 Secure cookies require tunnel mode and exact https header including cleared cookies',async t=>{
  for(const mode of ['0','1']){
-  const {req}=await setup(t,{TUNNEL_MODE:mode});
+  const {req}=await setup(t,{TUNNEL_MODE:mode},{devLogin:true});
   if(mode==='0'){const r=await req('/',{Host:'abc-1.trycloudflare.com'});assert.equal(r.status,403);assert.equal(r.data.error.code,'bad_host');}
   for(const proto of [undefined,'http','https','HTTPS','https, http']){
    const headers={'X-Gimyo':'1',...(proto?{'X-Forwarded-Proto':proto}:{})};

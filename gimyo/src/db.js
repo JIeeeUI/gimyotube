@@ -57,10 +57,6 @@ function openDb(file) {
         saved_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
         PRIMARY KEY(user_id,video_id)
       );
-      CREATE TABLE IF NOT EXISTS daily_pairs (
-        date TEXT PRIMARY KEY, video_ids TEXT NOT NULL,
-        featured_comment_ids TEXT NOT NULL DEFAULT '{}'
-      );
       CREATE TABLE IF NOT EXISTS picks (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         date TEXT NOT NULL, video_id TEXT NOT NULL,

@@ -118,9 +118,11 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
     rows.splice(cap);
     const byVideo=new Map(rows.map(row=>[row.id,[]]));
     if(rows.length)for(const c of db.prepare(`SELECT video_id,id,text,time_links,like_count,fetched_at FROM yt_comments WHERE video_id IN (${rows.map(()=>'?').join(',')})`).all(...rows.map(r=>r.id)))byVideo.get(c.video_id).push(c);
-    return { videos: rows.map(row => video(row, commentsFor(row,byVideo.get(row.id)))), hasMore,
-      fetchedAt: rows.length ? rows.map(r => r.fetched_at).sort()[0] : null,
-      stale: rows.some(r => r.fixture === 0 && Date.parse(r.fetched_at) <= Number(now()) - DAY) };
+    const fetchedAt = fixture
+      ? rows.map(r => r.fetched_at).sort()[0] ?? null
+      : db.prepare("SELECT value FROM app_state WHERE key='full_collection_at'").get()?.value ?? null;
+    const stale = !fixture && !(Date.parse(fetchedAt) > Number(now()) - DAY);
+    return { videos: rows.map(row => video(row, commentsFor(row,byVideo.get(row.id)))), hasMore, fetchedAt, stale };
   }
   function videoById(id) {
     const row = db.prepare('SELECT * FROM videos WHERE id=?').get(id);

@@ -18,5 +18,16 @@ test('T3 allowed startup warns once only in tunnel mode and binds to loopback',a
   finally{await new Promise(r=>app.close(r));}
   await assert.rejects(fetch(root));
  }
- for(const warning of warnings)assert.deepEqual(warning,['시험용 로그인이 외부에 열려 있어요. 아는 사람에게만 주소를 알려 주세요.']);
+ for(const warning of warnings)assert.deepEqual(warning,['터널 모드에서는 시험용 로그인을 사용할 수 없어 껐습니다.']);
+});
+
+test('tunnel disables requested dev login in public config and login route',async t=>{
+ const {setup}=require('../test-support/tunnel-helper');
+ for(const mode of ['1','0']){
+  const {req}=await setup(t,{TUNNEL_MODE:mode,DEV_LOGIN:'1'});
+  assert.equal((await req('/api/config')).data.devLogin,mode==='0');
+  const r=await req('/api/auth/dev',{'X-Gimyo':'1'},'POST',{email:'user@test.test'});
+  assert.equal(r.status,mode==='1'?404:200);
+  if(mode==='1')assert.equal(r.data.error.code,'dev_disabled');
+ }
 });

@@ -79,7 +79,7 @@ test('failure preserves unexpired cache and reports calls without upstream error
   await assert.rejects(f.collector.ensureFresh());
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM videos').get().n, 0);
 });
-test('one video comment failure drops only its comments and collection continues', async t => {
+test('one video comment failure preserves its cached comments and collection continues', async t => {
   const f = setup(t); await f.collector.refresh();
   f.clock(initial + 25 * 3600e3); // recent comments intentionally skip the upstream now
   const original = f.youtube.getComments;
@@ -89,7 +89,7 @@ test('one video comment failure drops only its comments and collection continues
   };
   const result = await f.collector.refresh();
   assert.equal(result.videos, 4); assert.equal(result.comments, 3);
-  assert.equal(f.db.prepare("SELECT count(*) AS n FROM yt_comments WHERE video_id='safe01'").get().n, 0);
+  assert.equal(f.db.prepare("SELECT count(*) AS n FROM yt_comments WHERE video_id='safe01'").get().n, 1);
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM videos').get().n, 4);
 });
 test('comment quota or auth failure aborts and preserves the complete cache', async t => {

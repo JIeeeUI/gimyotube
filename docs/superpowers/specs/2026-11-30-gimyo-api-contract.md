@@ -17,7 +17,7 @@
 `GET /api/config?hard=0|1` → `{ googleClientId: string|null, devLogin: boolean, mode: "live"|"fixture", youtubeConnected: boolean, featuredTags: string[] }`
 - `featuredTags`: 홈 위쪽 태그 줄에 보일 대표 태그 [2026-12-02 정정: 처음에는 3개로 했으나 사용자가 '수집한 태그를 정리해 기본으로 들어가야 할 것들'을 원해 **최대 12개**로 바꿈; **카드 안 태그는 영상마다 3개**로 별개]. 운영자(본인)가 환경변수 `FEATURED_TAGS`(쉼표 구분, 앞의 `#`·공백 제거, 중복 제거, 13개 이상이면 앞의 12개)로 정하고, 비면 기본값 `공포,괴담,무서운이야기,미스테리,귀신,실화,흉가,공포라디오,공포툰,아날로그호러,공포게임,사건사고`(실제 수집 562편에서 각각 48~307편에 해당, 2026-12-02 측정). **서버는 응답할 때 지금 볼 수 있는 영상(제목 또는 태그에 일치, 홈 필터·어린이용 제외 적용 후, `hard` 값에 따른 하드 모드 필터 적용 후)이 1편 이상 있는 태그만 돌려준다.**
 - `mode: "fixture"`는 YouTube 키가 없거나 `FIXTURE=1`일 때 샘플 영상으로 동작한다(화면에 '샘플 데이터' 표시).
-- `devLogin`은 `DEV_LOGIN=1`일 때만 true(로컬 시험용, 실제 인증 아님).
+- `devLogin`은 `DEV_LOGIN=1`일 때만 true(로컬 시험용, 실제 인증 아님). `TUNNEL_MODE=1`이면 항상 false이며 시작 시 경고한다.
 
 ## 2. 영상
 - **조회수 `viewCount` [2026-12-07 사용자 확정]**: 수집기가 `videos.list` 호출의 `part` 에 `statistics` 를 더해(호출 횟수·할당량은 그대로) `viewCount` 를 받아 `videos.view_count INTEGER`(NULL 허용) 에 저장하고, 수집 때마다(이미 저장된 영상도) 갱신한다. 숨김 처리된 통계(조회수 비공개)나 값을 못 받으면 NULL. 새 열은 `ALTER TABLE ADD COLUMN` 으로만 추가(서버 시작 때 자동, 기존 데이터 유지). 응답의 `Video.viewCount` 는 숫자 또는 null(목록·상세·오늘의 픽 모두). 화면은 null 이면 조회수를 숨기고, 홈 카드에서 `채널` 줄 아래 한 줄에 `길이 · 조회수 1.2만회 · 3일 전`(글자 '길이' 는 쓰지 않음, 날짜는 상대 표기, 마우스를 올리면 정확한 날짜)을 보여 준다. 조회수는 수집 때만 갱신되어 실시간이 아니다.
@@ -42,6 +42,7 @@ Video = {
 - `tag`는 '검색어'다 [2026-12-03 이후 표준 태그 정확 일치로 대체, 아래 'Video.tags'·'GET /api/feed 의 tag' 항목 참고]: **제목에 그 단어가 들어 있거나(대소문자·공백 무시, 부분 일치 유지), 제작자 원본 태그 중 하나가 그 단어와 정확히 같은(대소문자·공백 무시, 앞의 `#` 제거) 영상만** 보인다. 없으면 전체. [2026-12-03 사용자 요청 '공포게임 태그를 눌렀는데 그 태그 없는 영상이 뜬다': 원본 태그의 부분 일치(예: `공포게임추천` 태그가 `공포게임` 검색에 걸림)를 없앴다. 실데이터 563편에서 `공포게임` 92→72편, `괴담` 260→250편 등 12개 대표 태그 모두 약 0~20% 감소로 측정.] 위쪽 태그 줄(`featuredTags`)의 '일치하는 영상이 있는 태그만' 판정도 같은 규칙을 쓴다. 화면은 태그를 눌러 검색 중일 때 결과 카드의 태그 칩에 그 태그를 꼭 보여 준다(원본 태그에 정확히 있을 때). `limit` 기본 60, 최대 100.
 - **순서는 무작위** [확정 2026-12-02: 접속할 때마다 다른 랜덤]: 대상 영상을 태그로 거른 뒤 무작위로 섞고 `limit` 만큼 자른다(최신순 정렬을 쓰지 않음, 그래서 전체 영상이 고루 노출됨). `seed`(선택, 영문·숫자·`-`·`_` 1~32자)가 있으면 그 값으로 정해지는 순서(같은 seed 면 같은 순서), 없으면 요청마다 새 순서. 화면은 페이지를 열 때마다 새 seed 를 만들어 그 접속 동안 같은 seed 를 쓴다(태그를 눌러도 순서가 뒤집히지 않게). 형식이 틀린 seed 는 400 `bad_seed`. 오늘의 픽 후보 선정 등 서버 내부 호출은 이 무작위 순서를 쓰지 않고 지금처럼 결정적인 순서를 쓴다.
 - **이어서 불러오기 [2026-12-03 사용자 확정: 안 A — 수집 개수·YouTube 사용량은 그대로, 이미 모은 영상만 끝까지 보여 줌]**: `GET /api/feed` 가 선택 쿼리 `offset`(정수 0 이상, 기본 0, 최대 10000)을 받는다. 같은 `seed`(와 같은 `tag`·`hard`)이면 `offset` 만큼 건너뛰고 `limit` 만큼 자른 **연속되는 겹치지 않는 조각**이 와야 한다(섞는 순서는 offset 과 무관하게 동일). `offset` 이 0 이 아닌데 `seed` 가 없으면 400 `seed_required`(seed 없이는 요청마다 순서가 달라 이어 붙일 수 없음). 형식이 틀린 offset 은 400 `bad_offset`. 응답에 `hasMore: boolean`(이 조각 뒤에 더 볼 영상이 있는지) 을 더한다. 영상이 더 없으면 `videos: []`·`hasMore:false`. 추가 YouTube 호출은 없다(저장된 데이터에서 자름). 화면은 목록 맨 아래에 다가가면 다음 조각을 요청해 이어 붙이고, `hasMore:false` 이면 멈춘다. 태그·하드 모드·로그인 상태가 바뀌면 처음(offset 0)부터 다시 시작한다. 영상 ID 가 겹치면 한 번만 보인다.
+- 실제 모드의 `fetchedAt`은 마지막 전체 수집 성공 시각이다. 기록이 없으면 `null`이며, 기록이 없거나 24시간 이상 지났거나 채널 설정 변경으로 재수집이 필요하면 `stale: true`다.
 - 수집이 실패했으면 만료 전 캐시를 `stale: true`로 돌려주고, 캐시가 없으면 빈 목록과 `notice`.
 
 `GET /api/video/:id` → `{ video: Video, comments: [ { id, text, timeLinks: number[] } ] }` (`comments`는 최대 100개, 시각 있는 댓글 먼저). 없으면 404 `not_found`.
@@ -56,7 +57,7 @@ Video = {
 
 ## 4. 내 데이터 (로그인 필요, 아니면 401 `login_required`)
 - `GET /api/me/state` → `{ bookmarks: [ { videoId, savedAt, video: Video|null } ], myChannels: [ { key, name, isDefault } ], blockedChannels: [ { key, name } ] }`. `video`가 null이면 지금 목록에 없는 영상(화면은 '재생할 수 없는 영상'). 어린이용 영상의 북마크는 `video: null`로 내려가고 재생 대상이 아니다.
-- `PUT /api/me/bookmarks/:videoId` → 204(이미 있어도 204, 순서는 맨 뒤). `DELETE /api/me/bookmarks/:videoId` → 204.
+- `PUT /api/me/bookmarks/:videoId` → 204(이미 있어도 204, 새 항목은 맨 뒤). 사용자당 500개를 넘기는 신규 저장은 409 `bookmark_limit`. `DELETE /api/me/bookmarks/:videoId` → 204.
 - `POST /api/me/bookmarks/order` `{ videoIds: string[] }` → 204. 현재 북마크 집합과 같은 ID만 허용(아니면 400 `bad_order`).
 - `POST /api/me/channels` `{ input: string }`(이름·`@핸들`·채널 주소) → 201 `{ channel: { key, name } }`. 이미 있으면 200 같은 형태(중복 추가 안 함). 해석 못 하면 422 `channel_not_found`. 샘플(fixture) 모드에서는 YouTube 해석을 하지 않고 입력을 이름으로 그대로 저장하며 새 채널도 200으로 응답한다(2026-12-02 확인: 구현이 그렇게 동작).
 - **내 채널 추가 제한 [2026-12-07 UX·보안 점검 S1 반영, 수치는 진행자 제안]**: `POST /api/me/channels` 는 사용자당 **분당 5회·하루 30회**(KST 하루) 신규 시도까지만 YouTube 해석을 호출하고 넘으면 429 `rate_limited`. 사용자가 직접 추가한 채널은 **최대 30개**, 넘으면 409 `channel_limit`. 이미 있는 채널 재추가(200)는 호출·횟수에 세지 않는다. 기본 채널은 상한에 포함하지 않는다.
@@ -66,7 +67,7 @@ Video = {
 - `key`는 서버가 주는 불투명 문자열(채널 ID 또는 정규화한 이름). 화면은 그대로 되돌려 보낸다.
 - **내 화면에서 영상 숨기기 [2026-12-03 사용자 요청: 채널은 좋은데 이 영상은 보기 싫을 때] — 2026-12-04 구현 시작(승인됨; 화면 배치는 바로 아래 '카드 개편' 블록이 대체)**: 로그인한 사용자가 영상 한 편을 **자기 홈 피드에서만** 숨긴다(운영자의 전체 숨김 §7 과는 별개). 숨긴 영상은 그 사용자의 `/api/feed` 결과(하드 모드 ON·OFF·태그 검색·이어서 불러오기 모두)에서 빠지고, 오늘의 픽 후보·보관함·북마크·상세(`GET /api/video/:id`)에는 영향 없다(오늘의 픽은 모두에게 같은 후보여야 하므로). 비로그인 요청은 `GET /api/feed` 결과가 그대로이고 숨기기 API 는 401 `login_required`.
   - 저장: 새 표(`CREATE TABLE IF NOT EXISTS`, 사용자 id·영상 ID·숨긴 시각, 기본키 (사용자, 영상)). 기존 DB 불변. 영상 데이터가 30일 뒤 삭제돼도 숨김 기록은 남는다. 탈퇴(`DELETE /api/me`) 시 이 표의 그 사용자 행도 함께 지운다(`deleteAccount` 일괄 삭제 목록에 추가). 사용자당 숨긴 영상 개수 상한은 두지 않는다(공개 전 한도와 함께 결정).
-  - `POST /api/me/hidden-videos` `{ videoId: string }` → 204(이미 숨겼어도 204). 영상 ID 형식(영문·숫자·`-`·`_` 11자)이 틀리면 400 `bad_video_id`. `DELETE /api/me/hidden-videos/:videoId` → 204(없어도 204).
+  - `POST /api/me/hidden-videos` `{ videoId: string }` → 204(이미 숨겼어도 204). 사용자당 1000개를 넘기는 신규 숨김은 409 `hidden_limit`. 영상 ID 형식(영문·숫자·`-`·`_` 11자)이 틀리면 400 `bad_video_id`. `DELETE /api/me/hidden-videos/:videoId` → 204(없어도 204).
   - `GET /api/me/state` 에 `hiddenVideos: [ { videoId, title, channelName, hiddenAt } ]`(최근 숨긴 순)를 더한다. 영상이 이미 삭제돼 제목이 없으면 `title:''`, `channelName:''` 로 내려 화면이 '삭제된 영상'으로 보이게 한다. 숨김 시점에 영상 행이 있으면 제목·채널명을 숨김 표에 복사해 두어도 된다(담당 판단, 보고).
   - 응답에 다른 사용자의 숨김 정보는 절대 포함하지 않는다. 모든 쓰기는 기존 `X-Gimyo`·Origin 규칙을 따른다.
   - 화면: 홈 카드에 **`이 영상 안 보기`**(로그인 사용자에게만; 비로그인에게는 누르면 '로그인 후 사용할 수 있어요' 안내) 버튼을 둔다. 누르면 확인 팝업 없이 바로 숨기고 그 카드를 목록에서 빼며, 하단 안내(토스트)로 `이 영상을 내 화면에서 숨겼어요` + `되돌리기` 버튼을 잠시(약 8초) 보인다. 되돌리기는 `DELETE` 호출 후 목록을 처음(offset 0)부터 다시 읽는다. 내 페이지(채널 관리 쪽, 차단 채널 목록 옆)에 `숨긴 영상` 구역을 두고 항목마다 `다시 보기` 버튼을 둔다. 기존 `이 채널 숨기기` 문구는 `이 채널 안 보기` 로 바꾸고(동작 동일), 운영자 전용 버튼 문구는 `이 영상 숨기기(모두에게)` 로 바꿔 세 버튼의 범위가 글자로 구분되게 한다.
@@ -116,7 +117,7 @@ Video = {
 - `POST /api/comments/:id/report` `{ reason?: string(≤100자) }` (로그인) → 204. 댓글당 사용자 1회(중복은 204로 무시). **자동 숨김** [확정 2026-12-01: 5명]: 한 댓글에 서로 다른 로그인 사용자의 열린(`open`) 신고가 5건 이상 쌓이면 서버가 그 댓글을 즉시 숨긴다(`hidden=1`, `hidden_by='auto'`). 그 댓글의 신고는 `open` 으로 남아 운영자 목록에 보이고(검토·기각·복원 가능), `audit_log` 에 `actor_email='system'`, `action='auto_hide'` 로 기록한다. 신고한 사용자에게는 항상 같은 204만 돌려주고(자동 숨김 여부를 알리지 않음), 화면은 다음 조회에서 댓글이 빠진 것만 보게 한다. 5번째 신고가 들어온 요청 안에서 신고 저장과 자동 숨김이 한 트랜잭션이다(동시에 5·6번째가 와도 한 번만 숨김).
 
 ## 7. 운영자 (본인만) [확정]
-- 모든 `/api/admin/*`와 `/admin.html`은 ① 요청 연결 주소가 루프백(`127.0.0.1`/`::1`)이고 ② 로그인했고 `isAdmin`일 때만 동작한다. 아니면 403 `admin_only`(비로그인은 401 `login_required`).
+- 모든 `/api/admin/*`, `/admin.html`, `/admin.js`는 프록시 헤더(`X-Real-IP`, `True-Client-IP`, `X-Client-IP`, `Via`, `X-Forwarded-Proto` 포함)가 있으면 403 `admin_only`로 차단한다. 그 외에는 ① 요청 연결 주소가 루프백(`127.0.0.1`/`::1`)이고 ② 로그인했고 `isAdmin`일 때만 동작한다. 아니면 403 `admin_only`(비로그인은 401 `login_required`).
 - `GET /api/admin/reports?status=open|all` → `{ reports: [ { id, status, count, reasons: string[], firstReportedAt, comment: { id, videoId, text, createdAt, hidden: boolean, recommendCount } } ] }` (댓글 단위로 묶음, 신고 많은 순).
 - 신고 목록의 `comment` 에 `hiddenBy: 'auto'|'admin'|null` 을 더한다(자동 숨김과 운영자가 숨긴 것을 구분).
 - `POST /api/admin/comments/:id/hide` `{ reason?: string }` → 204(해당 댓글의 열린 신고는 `actioned`, `hidden_by='admin'`). `POST /api/admin/comments/:id/restore` → 204: 숨김을 풀고 그 댓글의 열린 신고를 모두 `dismissed` 로 정리한다(`hidden_by=null`). 그래서 복원한 댓글은 새 신고 5건이 다시 쌓여야 자동 숨김되고, 그 신고도 운영자 목록에 다시 나타난다.
