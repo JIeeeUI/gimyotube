@@ -69,6 +69,68 @@ test('17KB body rejected for both declared and chunked transfer', async () => {
 test('exactly 16KB JSON body is accepted', async () => {
   assert.equal((await request('/api/echo/id', { method: 'POST', headers: jsonHeaders, body: JSON.stringify('x'.repeat(16382)) })).status, 200);
 });
+for (const chunked of [true, false]) {
+  test((chunked ? 'chunked' : 'declared') + ' oversized upload gets a complete 413 and prompt socket close', {timeout:5000}, async t => {
+    const closed = Promise.withResolvers();
+    let socket, atFinish, finishedAt;
+    app.prependOnceListener('request', (req, res) => {
+      socket = req.socket;
+      res.once('finish', () => {
+        atFinish = socket.bytesRead;
+        finishedAt = performance.now();
+      });
+      socket.once('close', () => closed.resolve(performance.now()));
+    });
+    const agent = new http.Agent({keepAlive:true});
+    const headers = chunked ? {'Transfer-Encoding':'chunked'} : {'Content-Length':'20000'};
+    const req = http.request({hostname:'127.0.0.1', port, method:'POST', path:'/api/echo/id',
+      headers:{...jsonHeaders,...headers}, agent});
+    let interval, deadline;
+    t.after(() => {
+      clearInterval(interval);
+      clearTimeout(deadline);
+      req.destroy();
+      agent.destroy();
+      socket?.destroy();
+    });
+    const response = new Promise((resolve,reject) => {
+      req.on('error',reject);
+      req.on('response',res => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data',part => { text += part; });
+        res.on('error',reject);
+        res.on('end',() => resolve({status:res.statusCode,headers:res.headers,text}));
+      });
+    });
+    const block = Buffer.alloc(64 * 1024, 32);
+    if (chunked) {
+      req.write(block);
+      req.write(block);
+    } else {
+      req.end(Buffer.alloc(20000,32));
+    }
+    const result = await response;
+    error(result,413,'too_large');
+    if (chunked) {
+      // Continue the unfinished upload after receiving the 413. Starting the
+      // timer earlier can race the client's response parser on Windows.
+      let sent = 2;
+      interval = setInterval(() => {
+        if (req.destroyed || sent >= 32) return clearInterval(interval);
+        if (!req.writableNeedDrain) { req.write(block); sent++; }
+      }, 5);
+    }
+    const end = await Promise.race([closed.promise,new Promise(resolve => {
+      deadline = setTimeout(() => resolve(Infinity),1000);
+    })]);
+    const extra = socket.bytesRead - atFinish;
+    t.diagnostic((chunked ? 'chunked' : 'declared') + ' bytes after 413: ' + extra + ', close ms: ' + (end - finishedAt));
+    assert.equal(result.headers.connection,'close');
+    assert.ok(end - finishedAt < 1000);
+    assert.ok(extra >= 0 && extra < 1024 * 1024);
+  });
+}
 test('malformed JSON and unsupported content type are safe client errors', async () => {
   error(await request('/api/echo/id', { method: 'POST', headers: jsonHeaders, body: '{' }), 400, 'bad_json');
   error(await request('/api/echo/id', { method: 'POST', headers: { 'X-Gimyo': '1', 'Content-Type': 'text/plain' }, body: '{}' }), 415, 'bad_content_type');

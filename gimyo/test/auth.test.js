@@ -53,17 +53,79 @@ test('rejects a changed final signature character and malformed tokens', async t
   for (const value of [tampered, 'bad.jwt', null, 'a.b.c']) await assert.rejects(auth.verifyGoogleToken(value), bad);
 });
 test('unknown kid gets exactly one JWKS refresh before rejection', async t => {
-  const f = fixture(t);
-  await assert.rejects(f.auth.verifyGoogleToken(token({}, { kid: 'missing' })), bad);
-  assert.equal(f.calls(), 2);
-});
-test('rotated kid is accepted after refreshing the cached keys', async t => {
   let calls = 0;
   const f = fixture(t, {}, async () => {
     calls++;
-    return new Response(JSON.stringify({ keys: [{ ...key, kid: calls === 1 ? 'old' : 'known' }] }), { headers: { 'Cache-Control': 'max-age=60' } });
+    return Response.json({ keys: [key] }, { headers: { 'Cache-Control': 'max-age=600' } });
   });
-  assert.equal((await f.auth.verifyGoogleToken(token())).sub, 'google-sub'); assert.equal(calls, 2);
+  await f.auth.verifyGoogleToken(token());
+  f.advance(60000);
+  const missing = token({ exp: time / 1000 + 180 }, { kid: 'missing' });
+  await assert.rejects(f.auth.verifyGoogleToken(missing), bad);
+  assert.equal(calls, 2);
+  await assert.rejects(f.auth.verifyGoogleToken(missing), bad);
+  assert.equal(calls, 2);
+});
+test('200 distinct unknown kids share the JWKS cooldown', async t => {
+  const f = fixture(t);
+  const [,payload,signature] = token().split('.');
+  for (let i = 0; i < 200; i++) {
+    const header = Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'missing-' + i })).toString('base64url');
+    await assert.rejects(f.auth.verifyGoogleToken([header,payload,signature].join('.')), bad);
+  }
+  t.diagnostic('JWKS requests for 200 tokens: ' + f.calls());
+  assert.ok(f.calls() >= 1 && f.calls() <= 2);
+});
+test('rotated kid is accepted after 60 seconds with a single concurrent refresh', async t => {
+  const old = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const oldKey = { ...old.publicKey.export({ format: 'jwk' }), kid: 'old' };
+  let calls = 0;
+  const f = fixture(t, {}, async () => {
+    calls++;
+    return Response.json({ keys: [calls === 1 ? oldKey : key] }, { headers: { 'Cache-Control': 'max-age=600' } });
+  });
+  const signed = token({ exp: time / 1000 + 120 });
+  await assert.rejects(f.auth.verifyGoogleToken(signed), bad);
+  f.advance(59999);
+  await assert.rejects(f.auth.verifyGoogleToken(signed), bad);
+  assert.equal(calls, 1);
+  f.advance(1);
+  const users = await Promise.all(Array.from({length: 8}, () => f.auth.verifyGoogleToken(signed)));
+  for (const user of users) assert.equal(user.sub, 'google-sub');
+  assert.equal(calls, 2);
+});
+for (const failure of ['HTTP', 'invalid JSON']) {
+  test('JWKS ' + failure + ' failure blocks retries for 60 seconds even without cached keys', async t => {
+    let calls = 0;
+    const f = fixture(t, {}, async () => {
+      if (++calls === 1) return failure === 'HTTP' ? new Response(null,{status:503}) : new Response('{');
+      return Response.json({keys:[key]}, {headers:{'Cache-Control':'max-age=600'}});
+    });
+    const signed = token({exp:time/1000+120});
+    await assert.rejects(f.auth.verifyGoogleToken(signed),bad);
+    for (const ms of [0, 59999]) {
+      f.advance(ms);
+      await assert.rejects(f.auth.verifyGoogleToken(signed),bad);
+      assert.equal(calls,1);
+    }
+    f.advance(1);
+    assert.equal((await f.auth.verifyGoogleToken(signed)).sub,'google-sub');
+    assert.equal(calls,2);
+  });
+}
+test('failed refresh for a new kid preserves unexpired keys and blocks further refreshes', async t => {
+  let calls = 0;
+  const f = fixture(t, {}, async () => ++calls === 1
+    ? Response.json({keys:[key]}, {headers:{'Cache-Control':'max-age=90'}})
+    : new Response(null,{status:503}));
+  await f.auth.verifyGoogleToken(token());
+  f.advance(60000);
+  const claims = {exp:time/1000+180};
+  for (const kid of ['new','other']) await assert.rejects(f.auth.verifyGoogleToken(token(claims,{kid})),bad);
+  assert.equal((await f.auth.verifyGoogleToken(token(claims))).sub,'google-sub');
+  f.advance(30000);
+  await assert.rejects(f.auth.verifyGoogleToken(token(claims)),bad);
+  assert.equal(calls,2);
 });
 test('JWKS cache obeys max-age', async t => {
   const f = fixture(t);

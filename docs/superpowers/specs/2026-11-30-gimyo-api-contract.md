@@ -9,7 +9,7 @@
 - 인증: 쿠키 `gimyo_sid`(HttpOnly, SameSite=Lax, Path=/). **[2026-12-07 사용자 확정, UX·보안 점검 S3] 로그인 유지: 일반 사용자 세션은 서버 만료(7일)와 같은 `Max-Age=604800` 을 쿠키에 준다(브라우저를 닫아도 7일 유지). 운영자(ADMIN_EMAILS 계정) 세션은 `Max-Age` 없이 세션 쿠키로 두어 브라우저를 닫으면 로그아웃된다(서버 만료는 기존대로 7일 이내 유지). 로그아웃은 서버 세션 삭제+쿠키 `Max-Age=0`.** 로그인하지 않으면 `GET /api/me`가 `{ "user": null }`.
 - 상태를 바꾸는 요청(POST/PUT/PATCH/DELETE)은 헤더 `X-Gimyo: 1`이 있어야 하고, `Origin` 헤더가 있으면 서버 주소와 같아야 한다(아니면 403 `csrf`).
 - `Host` 헤더가 `localhost` 또는 `127.0.0.1`(포트 포함)이 아니면 403 `bad_host`.
-- 본문 최대 16KB(초과 413 `too_large`). 본문은 JSON(`content-type: application/json`).
+- 본문은 JSON(`content-type: application/json`)이며 최대 16,384바이트다. 선언한 길이나 실제 수신량이 한도를 넘으면 413 `too_large`와 `Connection: close`를 보낸 뒤 연결을 닫는다.
 - 시각은 ISO 8601 UTC 문자열. 날짜 구분은 한국시간(KST) `YYYY-MM-DD`.
 - 영상 ID는 `^[A-Za-z0-9_-]{6,20}$`, 아니면 400 `bad_id`.
 
@@ -50,6 +50,7 @@ Video = {
 ## 3. 계정 (구글 로그인, 로컬)
 - `GET /api/me` → `{ user: null } | { user: { id: number, email: string, isAdmin: boolean } }`
 - `POST /api/auth/google` `{ credential: string }`(구글 ID 토큰) → 200 `{ user }` + 쿠키. 서명·`aud`(= `GOOGLE_CLIENT_ID`)·`iss`·`exp`·`email_verified`를 서버가 검증한다. 실패 401 `bad_token`. `GOOGLE_CLIENT_ID`가 없으면 404 `google_disabled`.
+  - 구글 인증서는 최초 조회 또는 `max-age` 만료 시 갱신하고 동시 요청은 하나로 합친다. 알 수 없는 `kid`로 인한 갱신과 조회 실패 후 재시도는 마지막 시도부터 60초가 지나야 허용하며, 그 전에는 401 `bad_token`을 반환한다.
 - `POST /api/auth/dev` `{ email: string }` → `devLogin`일 때만 동작(아니면 404 `dev_disabled`). 로컬 시험용 [확정: 로컬 한정].
 - `POST /api/auth/logout` → 204, 쿠키 삭제.
 - `DELETE /api/me` `{ confirm: true }` → 204. 이 사용자의 북마크·채널 설정·픽·댓글·추천·신고·세션을 모두 지운다(탈퇴) [확정].
@@ -77,7 +78,7 @@ Video = {
   - **`⋯` 메뉴**(키보드로 열고 닫기: Enter/Space 열기, Esc 닫기·버튼으로 포커스 복귀, 바깥 클릭 닫기, 화살표 이동, `aria-haspopup="menu"`·`role="menu"`/`menuitem`): 모든 사용자(로그인 사용자) = `이 영상 안 보기`, `이 채널 안 보기`(기존 `이 채널 숨기기`와 동작 동일), `공포 영상이 아니에요 (관리자에게 제보)`. **운영자는 위에 더해 구분선 아래 `이 영상 숨기기(모두에게)`**(누르면 카드 안에서 기존 방식으로 한 번 확인 후 `POST /api/admin/videos/:id/hide`; 카드·오늘의 픽 카드 모두 같은 항목). 비로그인은 세 항목을 눌렀을 때 `로그인 후 사용할 수 있어요` 안내. 이 영상 안 보기는 **운영자 포함 모든 로그인 사용자**가 자기 화면용으로 쓴다. 오늘의 픽 카드에는 `이 영상 안 보기`·`이 채널 안 보기`를 넣지 않고(픽 쌍은 모두에게 같음) 제보와 운영자 `모두에게` 항목만 둔다.
   - **영상 제보(새 서버 기능)**: 로그인 사용자가 '공포 영상이 아닌 것 같다'고 운영자에게 알린다. 제보만으로는 아무것도 숨겨지지 않고 운영자가 결정한다. 같은 사용자가 같은 영상을 두 번 제보해도 오류 없이 한 건(멱등). 새 표 `video_reports`(사용자 id·영상 ID·제보 시각·상태 `open|dismissed|actioned`, 기본키 (사용자, 영상), `CREATE TABLE IF NOT EXISTS`, 기존 DB 불변; 영상 데이터가 삭제돼도 유지; 탈퇴 시 그 사용자 행 삭제). 사용자 개별 제보 상한은 하루 30건(초과 429 `rate_limited`, 담당 판단 보고).
     - `POST /api/me/video-reports` `{ videoId }` → 204 (비로그인 401 `login_required`, 형식 오류 400 `bad_video_id`, 어린이용·존재하지 않는 영상 ID 도 형식만 맞으면 접수).
-    - `GET /api/admin/video-reports?status=open|all`(기본 open, 다른 값 400 `bad_status`) → `{ reports: [ { videoId, title, channelName, count, firstReportedAt, hidden: boolean } ] }` 제보 많은 순(운영자에게도 제보자 신원은 보이지 않고 건수만). `POST /api/admin/video-reports/:videoId/dismiss` → 204(그 영상의 열린 제보를 `dismissed`). 운영자가 그 영상을 `POST /api/admin/videos/:id/hide` 로 숨기면 그 영상의 열린 제보는 자동으로 `actioned`. 복원 시 제보는 되살리지 않는다. 운영 기록(`audit_log`)에 `video_report_dismiss` 를 남긴다. 모두 기존 `adminGuard`(루프백+운영자 구글 로그인, 프록시 헤더 차단)와 CSRF 규칙을 따른다.
+    - `GET /api/admin/video-reports?status=open|all`(생략·빈 값은 open, 다른 값 400 `bad_status`) → `{ reports: [ { videoId, title, channelName, count, firstReportedAt, hidden: boolean } ] }` 제보 많은 순(운영자에게도 제보자 신원은 보이지 않고 건수만). `POST /api/admin/video-reports/:videoId/dismiss` → 204(그 영상의 열린 제보를 `dismissed`). 운영자가 그 영상을 `POST /api/admin/videos/:id/hide` 로 숨기면 그 영상의 열린 제보는 자동으로 `actioned`. 복원 시 제보는 되살리지 않는다. 운영 기록(`audit_log`)에 `video_report_dismiss` 를 남긴다. 모두 기존 `adminGuard`(루프백+운영자 구글 로그인, 프록시 헤더 차단)와 CSRF 규칙을 따른다.
     - `/admin.html` 에 `제보된 영상` 탭: 제목·채널·제보 건수·`모두에게 숨기기`·`기각` 버튼(기존 숨긴 영상 탭 패턴 재사용).
 
 ## 5. 오늘, 당신의 픽 [확정: 동작 / 가정: 세부]
@@ -118,6 +119,7 @@ Video = {
 
 ## 7. 운영자 (본인만) [확정]
 - 모든 `/api/admin/*`, `/admin.html`, `/admin.js`는 프록시 헤더(`X-Real-IP`, `True-Client-IP`, `X-Client-IP`, `Via`, `X-Forwarded-Proto` 포함)가 있으면 403 `admin_only`로 차단한다. 그 외에는 ① 요청 연결 주소가 루프백(`127.0.0.1`/`::1`)이고 ② 로그인했고 `isAdmin`일 때만 동작한다. 아니면 403 `admin_only`(비로그인은 401 `login_required`).
+- 댓글 신고와 영상 제보 목록 모두 `status`를 생략하거나 빈 값으로 보내면 `open`으로 처리한다. `open`, `all` 이외의 비어 있지 않은 값은 400 `bad_status`다.
 - `GET /api/admin/reports?status=open|all` → `{ reports: [ { id, status, count, reasons: string[], firstReportedAt, comment: { id, videoId, text, createdAt, hidden: boolean, recommendCount } } ] }` (댓글 단위로 묶음, 신고 많은 순).
 - 신고 목록의 `comment` 에 `hiddenBy: 'auto'|'admin'|null` 을 더한다(자동 숨김과 운영자가 숨긴 것을 구분).
 - `POST /api/admin/comments/:id/hide` `{ reason?: string }` → 204(해당 댓글의 열린 신고는 `actioned`, `hidden_by='admin'`). `POST /api/admin/comments/:id/restore` → 204: 숨김을 풀고 그 댓글의 열린 신고를 모두 `dismissed` 로 정리한다(`hidden_by=null`). 그래서 복원한 댓글은 새 신고 5건이 다시 쌓여야 자동 숨김되고, 그 신고도 운영자 목록에 다시 나타난다.

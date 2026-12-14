@@ -69,17 +69,22 @@ function json(res, status, obj) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    const fail = err => { reject(err); req.resume(); };
-    if (Number(req.headers['content-length']) > 16384) { fail(new HttpError(413, 'too_large')); return; }
+    const limit = 16384;
+    function tooLarge() {
+      req.pause();
+      chunks.length = 0;
+      reject(new HttpError(413, 'too_large'));
+    }
     req.on('error', reject);
     req.on('aborted', () => reject(new HttpError(400, 'bad_json')));
+    if (Number(req.headers['content-length']) > limit) return tooLarge();
     req.on('data', chunk => {
       size += chunk.length;
-      if (size > 16384) { chunks.length = 0; reject(new HttpError(413, 'too_large')); }
-      else chunks.push(chunk);
+      if (size > limit) return tooLarge();
+      chunks.push(chunk);
     });
     req.on('end', () => {
-      if (size > 16384) return;
+      if (size > limit) return;
       if (!size) { resolve(null); return; }
       if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') { reject(new HttpError(415, 'bad_content_type')); return; }
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
@@ -153,9 +158,19 @@ function createRouter() {
         throw new HttpError(404, 'not_found');
       } catch (error) {
         if(!(error instanceof HttpError)||error.status>=500)logError(error);
-        req.resume();
-        if (res.headersSent) { res.destroy(); return; }
         const known = error instanceof HttpError;
+        const tooLarge = known && error.status === 413;
+        if (!tooLarge) req.resume();
+        if (res.headersSent) { res.destroy(); return; }
+        if (tooLarge) {
+          const socket = req.socket;
+          res.setHeader('Connection', 'close');
+          res.once('finish', () => {
+            // Let the 413 flush before destroying a socket with unread input on Windows.
+            socket.end();
+            setImmediate(() => socket.destroy());
+          });
+        }
         const code = known ? error.code : 'internal';
         json(res, known ? error.status : 500, { error: { code, message: messages[code] } });
       }

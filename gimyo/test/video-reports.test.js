@@ -1,4 +1,20 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');const {setup}=require('../test-support/user-video-helper');
+test('both admin lists treat empty status as open and reject other unknown values',async t=>{
+ const f=await setup(t);
+ const id=f.ids[0];
+ await f.req('/api/me/video-reports',1,'POST',{videoId:id});
+ await f.req('/api/admin/video-reports/'+id+'/dismiss',3,'POST');
+ assert.equal((await f.req('/api/admin/video-reports?status=all',3)).data.reports.length,1);
+ for(const path of ['/api/admin/reports','/api/admin/video-reports']){
+  const empty=await f.req(path+'?status=',3);
+  assert.equal(empty.status,200);
+  assert.deepEqual(empty.data,(await f.req(path+'?status=open',3)).data);
+  assert.deepEqual(empty.data,{reports:[]});
+  const invalid=await f.req(path+'?status=invalid',3);
+  assert.equal(invalid.status,400);
+  assert.equal(invalid.data.error.code,'bad_status');
+ }
+});
 test('U1 reports are idempotent, anonymous aggregates, guarded, dismissed and actioned atomically',async t=>{
  const f=await setup(t),id=f.ids[0],other=f.ids[1];
  assert.equal((await f.req('/api/me/video-reports',null,'POST',{videoId:id})).status,401);

@@ -110,7 +110,7 @@
 - `[확인됨]` 3자 토론 객관 기록 — 초기 설계(쉬운 말 요약 포함): `D:\J\04\docs\archive\gimyo-tube-3way-debate-record.md`
 - `[확인됨]` 3자 토론 객관 기록 — 내 페이지·북마크·보관함: `D:\J\04\docs\archive\gimyo-tube-mypage-debate-record.md`
 - `[확인됨]` 3자 토론 원문 기록(2026-11-25): `D:\J\04\docs\debate\2026-11-25-gimyo-tube-debate-transcript.md`
-- `[확인됨]` 구 설계 초안(참고용, 최신 결정 우선): `D:\J\04\docs\superpowers\specs\2026-11-24-gimyo-tube-tag-board-design.md` (이전 문서: `2026-11-23-youtube-highlight-finder-design.md`, `docs\superpowers\plans\2026-11-23-youtube-highlight-finder.md`)
+- `[확인됨]` 구 설계 초안(참고용, 최신 결정 우선): `D:\J\04\docs\superpowers\specs\2026-11-24-gimyo-tube-tag-board-design.md` (이전 문서: `docs\archive\2026-11-23-youtube-highlight-finder-design.md`, `docs\archive\2026-11-23-youtube-highlight-finder-plan.md`)
 - `[확인됨]` 현재 웹페이지(`D:\J\04\gimyo-web\`): `index.html`, `style.css`, `app.js`, `api.js`, `admin.html`, `admin.js`(`sample-data.js`는 더 이상 쓰이지 않음)
 - `[확인됨]` 로컬 서버: `D:\J\04\gimyo\`(`server.js`, `src\`, `test\`, `fixtures\`), 설정 예시 `D:\J\04\.env.example`, 실행 안내 `D:\J\04\docs\gimyo-local-run.md`, API 계약 `D:\J\04\docs\superpowers\specs\2026-11-30-gimyo-api-contract.md`, 구축 계획 `D:\J\04\docs\superpowers\plans\2026-11-30-gimyo-local-server.md`, 보안 점검 `D:\J\04\docs\superpowers\reviews\2026-12-02-gimyo-security-review.md`
 - `[확인됨]` 보류된 참고 댓글 수집 스크립트: `D:\J\04\tools\sample-comments.js`

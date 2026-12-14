@@ -10,18 +10,28 @@ function decode(part) {
 }
 function createAuth({ config, db, sessions, fetchImpl = fetch, now = Date.now }) {
   let keys = null, expires = 0, pending = null;
-  async function refresh() {
+  let nextRetryAt = 0, lastAttemptFailed = false;
+  async function refresh(unknownKid) {
     if (pending) return pending;
+    const started = Number(now());
+    if ((unknownKid || lastAttemptFailed) && started < nextRetryAt) throw new Error();
+    nextRetryAt = started + 60000;
     pending = (async () => {
       const response = await fetchImpl('https://www.googleapis.com/oauth2/v3/certs', { signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (!Array.isArray(data.keys)) throw new Error();
-      keys = data.keys;
       const age = /(?:^|,)\s*max-age=(\d+)/i.exec(response.headers.get('cache-control') || '');
       expires = Number(now()) + (age ? Number(age[1]) * 1000 : 0);
+      keys = data.keys;
     })();
-    try { await pending; } finally { pending = null; }
+    try {
+      await pending;
+      lastAttemptFailed = false;
+    } catch (error) {
+      lastAttemptFailed = true;
+      throw error;
+    } finally { pending = null; }
   }
   async function verifyGoogleToken(idToken) {
     if (!config.googleClientId) throw new HttpError(404, 'google_disabled');
@@ -37,9 +47,12 @@ function createAuth({ config, db, sessions, fetchImpl = fetch, now = Date.now })
         || typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp <= Number(now()) / 1000
         || claims.email_verified !== true || typeof claims.sub !== 'string' || !claims.sub.trim()
         || typeof claims.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email)) throw new Error();
-      if (!keys || Number(now()) >= expires) await refresh();
-      let jwk = keys.find(k => k.kid === header.kid);
-      if (!jwk) { await refresh(); jwk = keys.find(k => k.kid === header.kid); }
+      const cached = keys !== null && Number(now()) < expires;
+      let jwk = cached && keys.find(k => k.kid === header.kid);
+      if (!jwk) {
+        await refresh(cached);
+        jwk = keys.find(k => k.kid === header.kid);
+      }
       if (!jwk || jwk.kty !== 'RSA' || (jwk.alg && jwk.alg !== 'RS256') || (jwk.use && jwk.use !== 'sig')) throw new Error();
       const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
       if (!verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), publicKey, signature)) throw new Error();

@@ -127,7 +127,7 @@ function registerAdminRoutes(router, { admin }) {
     router.add(method,path,async ctx=>{adminGuard(ctx);await handler(ctx);});
   }
   route('GET','/api/admin/videos',ctx=>ctx.json(200,{videos:admin.hiddenVideos()}));
-  route('GET','/api/admin/video-reports',ctx=>ctx.json(200,{reports:admin.videoReports(ctx.query.get('status')??'open')}));
+  route('GET','/api/admin/video-reports',ctx=>ctx.json(200,{reports:admin.videoReports(ctx.query.get('status') || 'open')}));
   route('POST','/api/admin/video-reports/:videoId/dismiss',ctx=>{admin.dismissVideoReport(ctx.user.id,ctx.params.videoId);ctx.noContent();});
   route('POST','/api/admin/videos/:id/hide',ctx=>{admin.hideVideo(ctx.user.id,ctx.params.id);ctx.noContent();});
   route('POST','/api/admin/videos/:id/restore',ctx=>{admin.restoreVideo(ctx.user.id,ctx.params.id);ctx.noContent();});

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Node 20+ (내장 `fetch`, `node:test`), 바닐라 HTML/JS. 외부 패키지 0개.
 
-**Spec:** `docs/superpowers/specs/2026-11-23-youtube-highlight-finder-design.md`
+**Spec:** `docs/archive/2026-11-23-youtube-highlight-finder-design.md`
 
 ## Global Constraints
 
