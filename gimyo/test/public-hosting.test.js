@@ -25,6 +25,7 @@ test('public HTTPS origin requires exact host and exact forwarded protocol, reta
   for(const host of ['example.com:443','EXAMPLE.COM','evil.com'])assert.throws(()=>hostGuard({headers:{host}},options));
   assert.throws(()=>hostGuard({headers:{host:'example.com'}}));
   for(const host of ['localhost','127.0.0.1:1234']){assert.doesNotThrow(()=>hostGuard({headers:{host}},options));assert.doesNotThrow(()=>csrfGuard({method:'POST',headers:{host,origin:'http://'+host,'x-gimyo':'1'}},options));}
+  // 가상 주소: 실제 터널이 아니라, 터널 모드가 허용하는 주소 형식만 확인하는 시험용 이름이다.
   assert.doesNotThrow(()=>hostGuard({headers:{host:'test.trycloudflare.com'}},{tunnelMode:true}));
 });
 test('public HTTP wiring preserves cookies and rejects every proxied admin path including empty headers',async t=>{
