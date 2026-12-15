@@ -5335,13 +5335,31 @@
 
   /* ==================== 라우팅 / 내비게이션 ==================== */
 
-  function setHashSilently(hashStr) {
+  var suppressedHashCount = 0;
+
+  function setHashSilently(hashStr, replace) {
     try {
       if (window.location.hash !== hashStr) {
-        window.location.hash = hashStr;
+        if (window.history && typeof window.history.pushState === 'function') {
+          if (replace && typeof window.history.replaceState === 'function') {
+            window.history.replaceState(null, '', hashStr);
+          } else {
+            window.history.pushState(null, '', hashStr);
+          }
+        } else {
+          suppressedHashCount += 1;
+          window.location.hash = hashStr;
+        }
       }
     } catch (e) {
-      // 무시
+      try {
+        if (window.location.hash !== hashStr) {
+          suppressedHashCount += 1;
+          window.location.hash = hashStr;
+        }
+      } catch (e2) {
+        // 무시
+      }
     }
   }
 
@@ -5363,7 +5381,9 @@
     if (tab === 'info') {
       els.withdrawConfirmBox.classList.add('is-hidden');
     }
-    setHashSilently('#mypage/' + tab);
+    if (!opts.skipHash) {
+      setHashSilently('#mypage/' + tab, Boolean(opts.replaceHash));
+    }
     renderAll();
     if (opts.focusTab) {
       var targetBtn = document.getElementById('tab-mypage-' + tab);
@@ -5408,16 +5428,20 @@
   function applyHash() {
     var hash = window.location.hash || '#home';
     if (hash === '#channels') {
-      navigateToMypage('channels');
+      navigateToMypage('channels', { replaceHash: true });
       return;
     }
     if (hash === '#mypage' || hash === '#mypage/') {
-      navigateToMypage('info');
+      navigateToMypage('info', { replaceHash: true });
       return;
     }
     if (hash.indexOf('#mypage/') === 0) {
       var tab = hash.slice('#mypage/'.length);
-      navigateToMypage(MYPAGE_TABS.indexOf(tab) !== -1 ? tab : 'info');
+      if (MYPAGE_TABS.indexOf(tab) !== -1) {
+        navigateToMypage(tab, { skipHash: true });
+      } else {
+        navigateToMypage('info', { replaceHash: true });
+      }
       return;
     }
     if (hash.indexOf('#detail/') === 0) {
@@ -5773,7 +5797,43 @@
     }
   });
 
-  window.addEventListener('hashchange', applyHash);
+  var lastPopstateHashes = null;
+  var lastPopstateTimer = null;
+
+  function clearPopstateDedup() {
+    lastPopstateHashes = null;
+    if (lastPopstateTimer) {
+      clearTimeout(lastPopstateTimer);
+      lastPopstateTimer = null;
+    }
+  }
+
+  function handlePopState() {
+    if (suppressedHashCount > 0) {
+      suppressedHashCount -= 1;
+      return;
+    }
+    clearPopstateDedup();
+    var beforeHash = window.location.hash;
+    applyHash();
+    lastPopstateHashes = [beforeHash, window.location.hash];
+    lastPopstateTimer = setTimeout(clearPopstateDedup, 50);
+  }
+
+  function handleHashChange() {
+    if (suppressedHashCount > 0) {
+      suppressedHashCount -= 1;
+      return;
+    }
+    if (lastPopstateHashes && lastPopstateHashes.indexOf(window.location.hash) !== -1) {
+      clearPopstateDedup();
+      return;
+    }
+    applyHash();
+  }
+
+  window.addEventListener('popstate', handlePopState);
+  window.addEventListener('hashchange', handleHashChange);
 
   setupPlayerVisibilityObserver();
   setupFeedSentinelObserver();

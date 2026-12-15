@@ -115,6 +115,11 @@ async function serveStatic(req, res, pathname, webDir, protectAdmin) {
     throw error;
   }
 }
+function bodyUnread(req) {
+  const length = Number(req.headers['content-length']);
+  const hasBody = /(^|,)\s*chunked\s*$/i.test(req.headers['transfer-encoding'] || '') || length > 0;
+  return hasBody && !req.readableEnded;
+}
 function createRouter() {
   const routes = [];
   return {
@@ -159,10 +164,11 @@ function createRouter() {
       } catch (error) {
         if(!(error instanceof HttpError)||error.status>=500)logError(error);
         const known = error instanceof HttpError;
-        const tooLarge = known && error.status === 413;
-        if (!tooLarge) req.resume();
+        // An unread upload (413, or any rejection before readBody) is never drained: close instead.
+        const closeAfter = (known && error.status === 413) || bodyUnread(req);
+        if (!closeAfter) req.resume();
         if (res.headersSent) { res.destroy(); return; }
-        if (tooLarge) {
+        if (closeAfter) {
           const socket = req.socket;
           res.setHeader('Connection', 'close');
           res.once('finish', () => {

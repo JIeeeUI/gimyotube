@@ -94,7 +94,7 @@ function createAdmin({ db, collector, config, now = Date.now }) {
     log(user,'refresh',null,`수집 완료 · 건너뜀 ${result?.skipped || 0}`);
   }
   function videoId(id) {
-    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(id)) throw new HttpError(400,'bad_video_id');
+    if (typeof id !== 'string' || !(config?.fixture?/^[A-Za-z0-9_-]{6,20}$/:/^[A-Za-z0-9_-]{11}$/).test(id)) throw new HttpError(400,'bad_video_id');
     return id;
   }
   function hideVideo(adminId, value) {

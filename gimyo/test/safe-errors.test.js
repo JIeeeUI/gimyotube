@@ -19,3 +19,9 @@ test('T5 HTTP internal failures emit redacted stderr without changing the client
  const r=await f.req('/api/crash');assert.equal(r.status,500);assert.equal(r.data.error.code,'internal');
  assert.match(logged,/Error/);assert.match(logged,/safe-errors.test.js/);assert.ok(!/test@test|raw|secret|private-token/.test(logged));
 });
+test('T13-3 project file list skips folders that cannot be read (deploy without test folders)',()=>{
+ const {listProjectFiles}=require('../src/safe-errors');
+ const read=dir=>{if(dir.endsWith('src'))return ['a.js','b.txt'];throw Object.assign(new Error('missing'),{code:'ENOENT'});};
+ assert.deepEqual([...listProjectFiles(read)].sort(),['a.js','server.js']);
+ assert.deepEqual([...listProjectFiles(()=>{throw new Error('all gone');})],['server.js']);
+});

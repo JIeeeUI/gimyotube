@@ -62,11 +62,13 @@ function startSessionCleanup(app,{now=Date.now,setInterval:schedule=setInterval,
   cleanup();const timer=schedule(cleanup,3600000);timer.unref();
   app.once('close',()=>cancel(timer));return timer;
 }
-function startCollection(app,config) {
+function startCollection(app,config,{setInterval:schedule=setInterval,clearInterval:cancel=clearInterval}={}) {
   if(config.fixture || !config.youtubeKey)return null;
-  app.collection.start();
-  const timer=setInterval(()=>app.collection.start(),3600000);timer.unref();
-  app.once('close',()=>clearInterval(timer));return timer;
+  // A collection failure must never become an uncaught exception that stops the server.
+  const collect=()=>{try{Promise.resolve(app.collection.start()).catch(logError);}catch(error){logError(error);}};
+  collect();
+  const timer=schedule(collect,3600000);timer.unref();
+  app.once('close',()=>cancel(timer));return timer;
 }
 if (require.main === module) {
   try {

@@ -1,6 +1,10 @@
 const {readdirSync}=require('node:fs');
 const {join}=require('node:path');
-const files=new Set(['server.js',...['src','test','test-support'].flatMap(dir=>readdirSync(join(__dirname,'..',dir)).filter(name=>name.endsWith('.js')))]);
+// A deployment may omit test folders; an unreadable folder just contributes no names.
+function listProjectFiles(read=dir=>readdirSync(join(__dirname,'..',dir))) {
+ return new Set(['server.js',...['src','test','test-support'].flatMap(dir=>{try{return read(dir).filter(name=>name.endsWith('.js'));}catch{return [];}})]);
+}
+const files=listProjectFiles();
 const codes=new Set(['SQLITE_BUSY','SQLITE_LOCKED','ERR_SQLITE_ERROR','EACCES','EPERM','ENOENT','EADDRINUSE','ENOSPC','ECONNRESET','ETIMEDOUT']);
 const names=new Set(['Error','TypeError','RangeError','SyntaxError','ReferenceError','AggregateError']);
 // Free-form messages can contain arbitrary short tokens: redact them entirely.
@@ -20,4 +24,4 @@ function formatError(error) {
  return lines.join('\n')||'Error: [메시지 숨김]';
 }
 function logError(error){console.error(formatError(error));}
-module.exports={formatError,logError};
+module.exports={formatError,logError,listProjectFiles};

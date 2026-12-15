@@ -319,11 +319,6 @@ input:focus-visible {
     gap: 12px;
   }
 
-  .hard-mode-bar {
-    padding: 8px 12px;
-    gap: 10px;
-  }
-
   .hard-mode-desc-full {
     display: none;
   }
@@ -368,11 +363,6 @@ input:focus-visible {
     min-height: 40px;
     padding: 0 10px;
     font-size: 12px;
-  }
-
-  .tag-btn {
-    padding: 5px 10px;
-    font-size: 12.5px;
   }
 }
 
@@ -3353,6 +3343,16 @@ input:focus-visible {
 
 /* 모바일(600px 미만) 2열 오늘의 픽 카드 버튼 줄바꿈 및 좌측 카드 메뉴 화면 내 정렬 */
 @media (max-width: 599px) {
+  .hard-mode-bar {
+    padding: 8px 12px;
+    gap: 10px;
+  }
+
+  .tag-btn {
+    padding: 5px 10px;
+    font-size: 12.5px;
+  }
+
   .today-pair-grid {
     gap: 8px;
   }

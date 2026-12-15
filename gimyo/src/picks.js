@@ -4,8 +4,10 @@ const { HttpError } = require('./http');
 const DAY=864e5;
 function relatedComment(text) {
   const chars=[...text], compact=[...text.replace(/\s/g,'')];
+  // Cheap checks first: the URL regex is slow on long YouTube comments.
+  if(chars.length<8 || chars.length>200 || !/[\p{L}\p{N}]/u.test(text)) return false;
   const hasUrl=/(?:[a-z][a-z\d+.-]*:\/\/|www\.|\b[a-z\d][a-z\d.-]*\.(?:com|net|org|kr|io|tv|me|gg)\b)/i.test(text);
-  if(chars.length<8 || chars.length>200 || hasUrl || !/[\p{L}\p{N}]/u.test(text)) return false;
+  if(hasUrl) return false;
   const counts=new Map();for(const c of compact)counts.set(c,(counts.get(c)||0)+1);
   if([...counts.values()].some(n=>n/compact.length>=0.6))return false;
   return !/^(.{1,10})\1{2,}$/u.test(compact.join(''));
@@ -85,4 +87,4 @@ function createPicks({ db, feed, now = Date.now }) {
   }
   return {today,pick,isCandidate};
 }
-module.exports={createPicks};
+module.exports={createPicks,relatedComment};

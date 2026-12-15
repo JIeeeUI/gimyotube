@@ -69,7 +69,7 @@ function registerFeedRoutes(router, { config, collector, collection, feed }) {
     }
     const result = feed.feedFor({ userId: ctx.user?.id ?? null, tag: tags, q, noShorts, limit: ctx.query.get('limit') || 60, shuffle: true, seed,hard,offset });
     result.collecting = !config.fixture && collection.collecting;
-    if (!config.fixture && collector.needsRefresh) result.stale = true;
+    if (!config.fixture && (failed || collector.needsRefresh)) result.stale = true;
     if (result.collecting && !result.videos.length) result.notice = '영상을 처음 불러오는 중이에요. 몇 분 걸릴 수 있어요.';
     if (failed) { result.stale = true; result.notice = notice; }
     ctx.json(200, result);

@@ -14,7 +14,7 @@ function createUserData({ db, youtube, feed, collector, config = { defaultChanne
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{6,20}$/.test(id)) throw new HttpError(400, 'bad_id');
   }
   function strictVideoId(id) {
-    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(id)) throw new HttpError(400,'bad_video_id');
+    if (typeof id !== 'string' || !(config.fixture?/^[A-Za-z0-9_-]{6,20}$/:/^[A-Za-z0-9_-]{11}$/).test(id)) throw new HttpError(400,'bad_video_id');
   }
   function transaction(work) {
     db.exec('BEGIN');
