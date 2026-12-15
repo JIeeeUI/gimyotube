@@ -6,6 +6,7 @@ test('S2 S4 framing denied while YouTube and Google GIS remain allowed',()=>{
  assert.match(h['Content-Security-Policy'],/frame-ancestors 'none'/);assert.equal(h['X-Frame-Options'],'DENY');
  assert.match(h['Content-Security-Policy'],/frame-src https:\/\/www.youtube.com https:\/\/accounts.google.com/);
  assert.match(h['Content-Security-Policy'],/connect-src 'self' https:\/\/accounts.google.com\/gsi\//);
+ assert.match(h['Content-Security-Policy'],/style-src 'self' 'unsafe-inline' https:\/\/accounts.google.com\/gsi\/style(;|$)/);
  assert.equal(h['Cross-Origin-Opener-Policy'],'same-origin-allow-popups');
 });
 test('S3 session cleanup runs immediately and hourly, survives failure, and stops on close',t=>{
