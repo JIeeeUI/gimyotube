@@ -55,3 +55,40 @@ test('public HTTP wiring preserves cookies and rejects every proxied admin path 
   const local=await req('/api/auth/google',{Host:'localhost','X-Gimyo':'1','X-Forwarded-Proto':'https'},'POST',{credential:'ordinary'});assert.doesNotMatch(local.headers['set-cookie'][0],/Secure/);
   const logout=await req('/api/auth/logout',{...https,Cookie:cookie.split(';')[0]},'POST');assert.match(logout.headers['set-cookie'][0],/Max-Age=0.*Secure/);
 });
+test('ADMIN_PUBLIC opens admin only to a logged-in admin over HTTPS on an allowed host',async t=>{
+  const {createApp}=require('../server'),{openDb}=require('../src/db'),http=require('node:http');
+  for(const flag of ['1',undefined]){
+    const db=openDb(':memory:');db.exec("INSERT INTO users(id,email,google_sub) VALUES(1,'ordinary@test.test','one'),(2,'admin@test.test','two'),(3,'admin@test.test',NULL)");
+    const config=loadConfig({ALLOWED_HOSTS:'example.com',ADMIN_PUBLIC:flag,GOOGLE_CLIENT_ID:'fake-client',ADMIN_EMAILS:'admin@test.test',DB_PATH:':memory:',PORT:'0',FIXTURE:'1'});
+    const users={ordinary:{id:1,email:'ordinary@test.test'},admin:{id:2,email:'admin@test.test'},unverified:{id:3,email:'admin@test.test'}};
+    const app=createApp(config,{db,fetchImpl:async()=>{throw Error('network forbidden');},auth:{isAdminEmail:email=>email==='admin@test.test',loginGoogle:async c=>users[c]}});
+    await new Promise(r=>app.listen(0,'127.0.0.1',r));
+    const req=(path,headers={},method='GET',body)=>new Promise((resolve,reject)=>{const request=http.request({hostname:'127.0.0.1',port:app.address().port,path,method,agent:false,headers:{Host:'example.com','Content-Type':'application/json',...headers}},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode,headers:res.headers}));});request.on('error',reject);request.end(body===undefined?undefined:JSON.stringify(body));});
+    try{
+      const https={'X-Forwarded-Proto':'https','X-Forwarded-For':'192.0.2.1'},write={...https,'X-Gimyo':'1',Origin:'https://example.com'};
+      const cookies={};
+      for(const who of Object.keys(users))cookies[who]=(await req('/api/auth/google',write,'POST',{credential:who})).headers['set-cookie'][0].split(';')[0];
+      for(const path of ['/admin.html','/admin.js','/api/admin/audit']){
+        const status=async headers=>(await req(path,headers)).status;
+        assert.equal(await status({...https,Cookie:cookies.admin}),flag?200:403,path);
+        assert.equal(await status(https),flag?401:403,path);
+        assert.equal(await status({...https,Cookie:cookies.ordinary}),403,path);
+        assert.equal(await status({...https,Cookie:cookies.unverified}),403,path);
+        assert.equal(await status({'X-Forwarded-Proto':'http',Cookie:cookies.admin}),403,path);
+        assert.equal(await status({'X-Forwarded-For':'192.0.2.1',Cookie:cookies.admin}),403,path);
+        assert.equal(await status({...https,Host:'localhost',Cookie:cookies.admin}),403,path);
+      }
+    }finally{await new Promise(r=>app.close(r));db.close();}
+  }
+});
+test('admin sessions expire on the server after 12 hours, ordinary sessions after 7 days',()=>{
+  const {openDb}=require('../src/db'),{createSessions}=require('../src/session'),{registerAuthRoutes}=require('../src/routes');
+  const db=openDb(':memory:');db.exec("INSERT INTO users(id,email) VALUES(1,'ordinary@test.test'),(2,'admin@test.test')");
+  const sessions=createSessions(db,{now:()=>0}),handlers={};
+  registerAuthRoutes({add:(m,p,h)=>handlers[p]=h},{db,sessions,auth:{isAdminEmail:e=>e==='admin@test.test',loginGoogle:async c=>c}});
+  const login=user=>handlers['/api/auth/google']({req:{headers:{}},res:{setHeader(){}},body:{credential:user},json(){}});
+  return Promise.all([login({id:1,email:'ordinary@test.test'}),login({id:2,email:'admin@test.test'})]).then(()=>{
+    const expiry=id=>Date.parse(db.prepare('SELECT expires_at FROM sessions WHERE user_id=?').get(id).expires_at);
+    assert.equal(expiry(1),7*86400000);assert.equal(expiry(2),12*3600000);db.close();
+  });
+});

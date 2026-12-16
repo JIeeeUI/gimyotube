@@ -25,7 +25,7 @@
 - `csrfGuard`: `ALLOWED_HOSTS` 에 있는 호스트에서만, 요청 헤더 `X-Forwarded-Proto: https` 일 때 `Origin: https://<host>` 를 허용한다(기존 `http://<host>` 규칙은 그대로). `X-Forwarded-Proto` 가 https 가 아니면 https Origin 은 거부.
 - 세션 쿠키: 허용된 공개 호스트로 온 **HTTPS 요청(`X-Forwarded-Proto: https`)** 이면 `Secure` 를 붙인다(`HttpOnly; SameSite=Lax; Path=/` 유지). 기존 `TUNNEL_MODE` 동작도 그대로.
 - **공개 모드**(= `ALLOWED_HOSTS` 가 비어 있지 않음)에서는 `DEV_LOGIN=1` 이면 서버 시작을 거부하고, `GOOGLE_CLIENT_ID` 가 없어도 시작을 거부한다(오류 메시지에 값은 쓰지 않는다).
-- **운영자 기능은 공개 도메인에서 계속 막힌다**: 프록시 헤더(`x-forwarded-for` 등)가 있으면 `/admin.html`·`/admin.js`·`/api/admin/*` 는 403 `admin_only`(`isProxied()` 규칙은 완화하지 않는다). 운영자는 SSH 터널(localhost)로만 접속한다.
+- **운영자 기능은 공개 도메인에서 계속 막힌다**: 프록시 헤더(`x-forwarded-for` 등)가 있으면 `/admin.html`·`/admin.js`·`/api/admin/*` 는 403 `admin_only`(`isProxied()` 규칙은 완화하지 않는다). 운영자는 SSH 터널(localhost)로만 접속한다. [2026-12-16 사용자 요청] 예외: `ADMIN_PUBLIC=1` 이면 허용된 공개 호스트의 `X-Forwarded-Proto: https` 요청에 한해 루프백 프록시를 거친 운영자 요청을 받는다(구글 로그인 + `ADMIN_EMAILS` 검사는 그대로). 운영자 세션의 서버 만료는 12시간이다.
 - 속도 제한(로그인·댓글·채널 추가·제보 등)이 `remoteAddress` 에 의존하는지 확인해 보고만 한다. nginx 뒤에서는 모든 사용자가 127.0.0.1 한 명으로 보일 수 있다. **`X-Forwarded-For` 를 임의로 신뢰하지 않는다**(설명 주석만 둔다; 신뢰 프록시 설정은 별도 결정).
 
 ## 2. 영상

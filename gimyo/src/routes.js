@@ -15,8 +15,9 @@ function registerAuthRoutes(router, { db, sessions, auth, deleteAccount, secureC
     const user = await authenticate();
     // Rotate only after successful authentication. Never return tokens in JSON.
     sessions.destroy(cookieToken(ctx));
-    const token = sessions.create(user.id);
-    ctx.res.setHeader('Set-Cookie', sessionCookie(token, { secure: secureCookie(ctx.req), isAdmin: auth.isAdminEmail(user.email) }));
+    const isAdmin = auth.isAdminEmail(user.email);
+    const token = sessions.create(user.id, isAdmin ? 12 * 3600000 : undefined);
+    ctx.res.setHeader('Set-Cookie', sessionCookie(token, { secure: secureCookie(ctx.req), isAdmin }));
     ctx.json(200, { user });
   }
   router.add('GET', '/api/me', async ctx => ctx.json(200, { user: ctx.user }));

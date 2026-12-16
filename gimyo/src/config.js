@@ -24,6 +24,7 @@ function loadConfig(env = process.env) {
     adminEmails: split(env.ADMIN_EMAILS).map(email => email.toLowerCase()),
     devLogin: !tunnelMode && env.DEV_LOGIN === '1',
     tunnelMode,
+    adminPublic: env.ADMIN_PUBLIC === '1',
     fixture: env.FIXTURE === '1' || !youtubeKey,
     dbPath: env.DB_PATH || path.join(root, 'data/gimyo.db'),
     webDir: path.join(root, 'gimyo-web'),

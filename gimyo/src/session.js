@@ -7,10 +7,10 @@ function createSessions(db, { now = Date.now, ttlMs = SESSION_TTL_SECONDS * 1000
     if (typeof token === 'string') db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(token));
   }
   return {
-    create(userId) {
+    create(userId, lifetimeMs = ttlMs) {
       const token = randomBytes(32).toString('base64url');
       db.prepare('INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)')
-        .run(hash(token), userId, new Date(Number(now()) + ttlMs).toISOString());
+        .run(hash(token), userId, new Date(Number(now()) + lifetimeMs).toISOString());
       return token;
     },
     resolve(token) {

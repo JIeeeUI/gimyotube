@@ -125,7 +125,7 @@ function createRouter() {
   const routes = [];
   return {
     add(method, pattern, handler) { routes.push({ method: method.toUpperCase(), parts: pattern.split('/'), handler }); },
-    async handle(req, res, { webDir, resolveUser, guardAdmin, tunnelMode = false, allowedHosts = [] } = {}) {
+    async handle(req, res, { webDir, resolveUser, guardAdmin, tunnelMode = false, allowedHosts = [], adminPublic = false } = {}) {
       securityHeaders(res);
       try {
         hostGuard(req,{tunnelMode,allowedHosts}); csrfGuard(req,{tunnelMode,allowedHosts});
@@ -142,12 +142,13 @@ function createRouter() {
         if (!pathname.startsWith('/') || pathname.includes('\x00')) throw new HttpError(404, 'not_found');
         const query = new URLSearchParams(req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '');
         const user = resolveUser ? await resolveUser(req) : null;
+        // Opt-in: the local HTTPS proxy on an allowed host may carry admin requests.
+        const publicAdmin = adminPublic && allowedHosts.includes(req.headers.host) && req.headers['x-forwarded-proto'] === 'https';
         const protectAdmin = () => {
-          if (allowedHosts.includes(req.headers.host)) throw new HttpError(403,'admin_only');
-          if (isProxied(req)) throw new HttpError(403,'admin_only');
+          if (!publicAdmin && (allowedHosts.includes(req.headers.host) || isProxied(req))) throw new HttpError(403,'admin_only');
           if (!guardAdmin) throw new HttpError(user ? 403 : 401,user ? 'admin_only' : 'login_required');
           // Keep socket identity: forwarded IP headers are not trusted for authorization or rate limits.
-          guardAdmin({req,res,user,remoteAddress:req.socket.remoteAddress});
+          guardAdmin({req,res,user,publicAdmin,remoteAddress:req.socket.remoteAddress});
         };
         if (pathname.startsWith('/api/admin/') || adminAsset(pathname)) protectAdmin();
         if (pathname.startsWith('/api/me/') && !user) throw new HttpError(401, 'login_required');
@@ -157,7 +158,7 @@ function createRouter() {
           if (route.method !== req.method || route.parts.length !== parts.length) continue;
           const params = {};
           if (!route.parts.every((p, i) => p.startsWith(':') ? (params[p.slice(1)] = parts[i], parts[i] !== '') : p === parts[i])) continue;
-          await route.handler({ req, res, params, query, body, user, remoteAddress: req.socket.remoteAddress,
+          await route.handler({ req, res, params, query, body, user, publicAdmin, remoteAddress: req.socket.remoteAddress,
             json: (status, obj) => json(res, status, obj), noContent: () => { res.statusCode = 204; res.end(); } });
           return;
         }
