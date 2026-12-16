@@ -52,7 +52,7 @@ function csrfGuard(req, { tunnelMode = false, allowedHosts = [] } = {}) {
   const origin = req.headers.origin;
   const tunnelOrigin=tunnelMode && tunnelHost.test(req.headers.host || '') && origin===`https://${req.headers.host}`;
   const publicOrigin=allowedHosts.includes(req.headers.host) && req.headers['x-forwarded-proto']==='https' && origin===`https://${req.headers.host}`;
-  if (req.headers['x-gimyo'] !== '1' || (origin !== undefined && origin !== `http://${req.headers.host}` && !tunnelOrigin && !publicOrigin)) throw new HttpError(403, 'csrf');
+  if (req.headers['x-gimyo'] !== '1' || (origin !== undefined && (origin !== `http://${req.headers.host}` || allowedHosts.includes(req.headers.host)) && !tunnelOrigin && !publicOrigin)) throw new HttpError(403, 'csrf');
 }
 function securityHeaders(res) {
   res.setHeader('Cache-Control', 'no-store');

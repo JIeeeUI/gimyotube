@@ -28,6 +28,11 @@ test('public HTTPS origin requires exact host and exact forwarded protocol, reta
   // 가상 주소: 실제 터널이 아니라, 터널 모드가 허용하는 주소 형식만 확인하는 시험용 이름이다.
   assert.doesNotThrow(()=>hostGuard({headers:{host:'test.trycloudflare.com'}},{tunnelMode:true}));
 });
+test('public host rejects plain http Origin while local http Origin still passes',()=>{
+  const options={allowedHosts:['example.com']},h=(host,origin,extra={})=>({method:'POST',headers:{host,origin,'x-gimyo':'1',...extra}});
+  for(const extra of [{},{'x-forwarded-proto':'https'}])assert.throws(()=>csrfGuard(h('example.com','http://example.com',extra),options),e=>e.code==='csrf');
+  assert.doesNotThrow(()=>csrfGuard(h('localhost:3000','http://localhost:3000'),options));
+});
 test('public HTTP wiring preserves cookies and rejects every proxied admin path including empty headers',async t=>{
   const {createApp}=require('../server'),{openDb}=require('../src/db'),http=require('node:http');
   const db=openDb(':memory:');db.exec("INSERT INTO users(id,email,google_sub) VALUES(1,'ordinary@test.test','one'),(2,'admin@test.test','two')");
