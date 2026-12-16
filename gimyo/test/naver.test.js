@@ -68,3 +68,16 @@ test('routes do not exist without Naver keys or without ADMIN_PUBLIC',async t=>{
     assert.equal((await req('/api/auth/naver/callback?code=a&state=b')).status,404);
   }
 });
+test('Naver-only operation: emptying ADMIN_EMAILS closes the Google admin path, including live sessions and the actor recheck',async t=>{
+  const s=await setup(t),{createSessions}=require('../src/session'),{createAdmin}=require('../src/admin');
+  const google=s.db.prepare("INSERT INTO users(google_sub,email) VALUES('1234567890','admin@test.test') RETURNING id").get().id;
+  const cookie='gimyo_sid='+createSessions(s.db).create(google,12*3600000);
+  const admin=createAdmin({db:s.db,collector:{refresh:async()=>{}},config:s.config});
+  assert.equal((await s.req('/api/admin/audit',cookie)).status,200);
+  s.config.adminEmails.length=0;
+  for(const path of ['/admin.html','/admin.js','/api/admin/audit'])assert.equal((await s.req(path,cookie)).status,403,path);
+  assert.throws(()=>admin.hideVideo(google,'fixture1'),{code:'admin_only'});
+  assert.equal(s.db.prepare('SELECT count(*) n FROM audit_log').get().n,0);
+  const naver=await s.login();
+  assert.equal((await s.req('/api/admin/audit',s.session(naver))).status,200);
+});

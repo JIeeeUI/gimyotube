@@ -63,7 +63,7 @@ Video = {
 - `POST /api/auth/dev` `{ email: string }` → `devLogin`일 때만 동작(아니면 404 `dev_disabled`). 로컬 시험용 [확정: 로컬 한정].
 - `POST /api/auth/logout` → 204, 쿠키 삭제.
 - `DELETE /api/me` `{ confirm: true }` → 204. 이 사용자의 북마크·채널 설정·픽·댓글·추천·신고·세션을 모두 지운다(탈퇴) [확정].
-- `isAdmin` = 로그인 이메일이 환경변수 `ADMIN_EMAILS`(쉼표 구분)에 있음. `ADMIN_EMAILS`가 비어 있으면 아무도 운영자가 아니다.
+- `isAdmin` = 로그인 이메일이 환경변수 `ADMIN_EMAILS`(쉼표 구분)에 있음. `ADMIN_EMAILS`가 비어 있으면 아무도 운영자가 아니다. [2026-12-16 문서 정정] 예외: 네이버 계정(`users.google_sub` 가 `naver:` 로 시작)은 이메일을 보지 않고 네이버 고유 ID가 `NAVER_ADMIN_IDS` 에 있을 때만 운영자다. 판별은 요청마다(세션 확인 시)와 운영 기록을 남기는 동작 직전(actor 재검사)에 다시 하므로, `ADMIN_EMAILS` 를 비우고 재시작하면 이미 발급된 구글 운영자 세션도 다음 요청부터 운영자 권한을 잃는다(네이버 전용 운영).
 
 ## 4. 내 데이터 (로그인 필요, 아니면 401 `login_required`)
 - `GET /api/me/state` → `{ bookmarks: [ { videoId, savedAt, video: Video|null } ], myChannels: [ { key, name, isDefault } ], blockedChannels: [ { key, name } ] }`. `video`가 null이면 지금 목록에 없는 영상(화면은 '재생할 수 없는 영상'). 어린이용 영상의 북마크는 `video: null`로 내려가고 재생 대상이 아니다.
