@@ -14,6 +14,7 @@ const { createUserData } = require('./src/userdata');
 const { createPicks } = require('./src/picks');
 const { createComments } = require('./src/comments');
 const { createAdmin, adminGuard } = require('./src/admin');
+const { registerNaverRoutes, isNaverSub, isNaverAdmin } = require('./src/naver');
 
 // Returns an unbound HTTP server. An injected database remains caller-owned.
 function createApp(config, deps = {}) {
@@ -37,6 +38,7 @@ function createApp(config, deps = {}) {
     comments.forget(userId);
   }
   registerAuthRoutes(router, { db, sessions, auth, deleteAccount, secureCookie: req => (config.tunnelMode || (config.allowedHosts || []).includes(req.headers.host)) && req.headers['x-forwarded-proto']==='https' });
+  registerNaverRoutes(router, { config, db, sessions, fetchImpl: deps.fetchImpl });
   registerUserDataRoutes(router, { userdata });
   registerFeedRoutes(router, { config, collector, collection, feed });
   const admin = createAdmin({ db, collector:{refresh:collection.refresh}, config, now: deps.now });
@@ -45,7 +47,7 @@ function createApp(config, deps = {}) {
     const session = sessions.resolve(parseCookie(req.headers.cookie, 'gimyo_sid'));
     if (!session) return null;
     const row = db.prepare('SELECT id,email,google_sub FROM users WHERE id=?').get(session.userId);
-    return row ? { id: row.id, email: row.email, isAdmin: auth.isAdminEmail(row.email) && (!config.googleClientId || row.google_sub !== null) } : null;
+    return row ? { id: row.id, email: row.email, isAdmin: isNaverSub(row.google_sub) ? isNaverAdmin(config, row.google_sub) : auth.isAdminEmail(row.email) && (!config.googleClientId || row.google_sub !== null) } : null;
   }
   const server = http.createServer((req, res) => router.handle(req, res, { webDir: config.webDir, resolveUser, guardAdmin: adminGuard, tunnelMode: config.tunnelMode, allowedHosts: config.allowedHosts, adminPublic: config.adminPublic }));
   if (config.tunnelMode) server.once('listening',()=>console.warn('터널 모드에서는 시험용 로그인을 사용할 수 없어 껐습니다.'));

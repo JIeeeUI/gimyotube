@@ -1,4 +1,5 @@
 const { HttpError, isProxied } = require('./http');
+const { isNaverSub, isNaverAdmin } = require('./naver');
 
 function adminGuard(ctx) {
   if (!ctx.publicAdmin && isProxied(ctx.req)) throw new HttpError(403,'admin_only');
@@ -17,7 +18,7 @@ function createAdmin({ db, collector, config, now = Date.now }) {
   }
   function actor(id) {
     const row = db.prepare('SELECT id,email,google_sub FROM users WHERE id=?').get(id);
-    if (!row || !config.adminEmails.includes(row.email.trim().toLowerCase()) || (config.googleClientId && row.google_sub === null)) throw new HttpError(403,'admin_only');
+    if (!row || !(isNaverSub(row.google_sub) ? isNaverAdmin(config, row.google_sub) : config.adminEmails.includes(row.email.trim().toLowerCase()) && !(config.googleClientId && row.google_sub === null))) throw new HttpError(403,'admin_only');
     return row;
   }
   function log(user, action, target, detail = '') {
