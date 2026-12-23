@@ -18,10 +18,13 @@ test('recent successful collection is not stale even when old videos remain cach
   assert.equal(r.stale, false);
   assert.equal(r.fetchedAt, new Date(now - 2 * HOUR).toISOString());
 });
-test('collection older than 24 hours is stale', t => {
-  const r = setup(t, 25 * HOUR).feedFor({});
+test('a 26 hour old collection is not stale (daily schedule gap)', t => {
+  assert.equal(setup(t, 26 * HOUR).feedFor({}).stale, false);
+});
+test('collection older than 30 hours is stale', t => {
+  const r = setup(t, 31 * HOUR).feedFor({});
   assert.equal(r.stale, true);
-  assert.equal(r.fetchedAt, new Date(now - 25 * HOUR).toISOString());
+  assert.equal(r.fetchedAt, new Date(now - 31 * HOUR).toISOString());
 });
 test('no collection record is stale with null fetchedAt', t => {
   const r = setup(t, null).feedFor({});
@@ -29,8 +32,8 @@ test('no collection record is stale with null fetchedAt', t => {
   assert.equal(r.fetchedAt, null);
 });
 
-test('exactly 24 hours is stale even on an empty page', t => {
-  const r = setup(t, 24 * HOUR).feedFor({offset: 100});
+test('exactly 30 hours is stale even on an empty page', t => {
+  const r = setup(t, 30 * HOUR).feedFor({offset: 100});
   assert.equal(r.stale, true);
-  assert.equal(r.fetchedAt, new Date(now - 24 * HOUR).toISOString());
+  assert.equal(r.fetchedAt, new Date(now - 30 * HOUR).toISOString());
 });

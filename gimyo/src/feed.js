@@ -121,7 +121,7 @@ function createFeed({ db, defaultChannels = channelProfiles.map(c=>c.input), now
     const fetchedAt = fixture
       ? rows.map(r => r.fetched_at).sort()[0] ?? null
       : db.prepare("SELECT value FROM app_state WHERE key='full_collection_at'").get()?.value ?? null;
-    const stale = !fixture && !(Date.parse(fetchedAt) > Number(now()) - DAY);
+    const stale = !fixture && !(Date.parse(fetchedAt) > Number(now()) - 30 * 36e5); // daily 15:00 KST collection + margin for retries
     return { videos: rows.map(row => video(row, commentsFor(row,byVideo.get(row.id)))), hasMore, fetchedAt, stale };
   }
   function videoById(id) {

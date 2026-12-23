@@ -4137,35 +4137,7 @@
       return;
     }
 
-    if (serverState.feedStale) {
-      els.feedStatusNotice.classList.add('is-stale');
-      var fetchedLabel = formatFetchedAtKst(serverState.feedFetchedAt);
-      var staleText = document.createElement('span');
-      staleText.className = 'feed-status-notice-text';
-      if (uiState.staleRetryFailed) {
-        staleText.textContent = fetchedLabel
-          ? ('다시 시도했지만 아직 불러오지 못했어요. (' + fetchedLabel + ' 기준 저장 목록)')
-          : '다시 시도했지만 아직 불러오지 못했어요.';
-      } else {
-        staleText.textContent = fetchedLabel
-          ? ('최신 영상을 불러오지 못해 ' + fetchedLabel + ' 기준 저장 목록을 보여 드려요.')
-          : '최신 영상을 불러오지 못해 저장된 목록을 보여 드려요.';
-      }
-      els.feedStatusNotice.appendChild(staleText);
-
-      var retryBtn = document.createElement('button');
-      retryBtn.type = 'button';
-      retryBtn.className = 'feed-status-retry-btn';
-      retryBtn.textContent = '다시 시도';
-      retryBtn.addEventListener('click', function () {
-        loadFeed({ fromStaleRetry: true });
-      });
-      els.feedStatusNotice.appendChild(retryBtn);
-
-      els.feedStatusNotice.classList.remove('is-hidden');
-      return;
-    }
-
+    // 2026-12-23: the "stale" (오래됨) bar is intentionally not shown.
     els.feedStatusNotice.classList.add('is-hidden');
   }
 

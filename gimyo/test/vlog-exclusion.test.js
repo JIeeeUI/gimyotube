@@ -50,7 +50,7 @@ test('V2 full collection persists exclusions, refreshes daily, preserves failed 
  const feed=createFeed({db,defaultChannels:['썸머썸머'],fixture:false,now});
  for(const hard of [false,true])assert.deepEqual(feed.feedFor({hard}).videos.map(v=>v.id),['video002','video003']);
  assert.ok(feed.videoById('video001'));const picks=createPicks({db,feed,now});assert.ok(picks.today({hard:true}).pair.every(v=>v.id!=='video001'));
- const count=calls;time+=23*3600e3;await collector.ensureFresh();assert.equal(calls,count);
+ const count=calls;time+=5*3600e3;await collector.ensureFresh();assert.equal(calls,count);
  time+=2*3600e3;fail=true;await collector.ensureFresh();assert.deepEqual(db.prepare('SELECT * FROM excluded_playlist_videos ORDER BY video_id').all(),original);
  // Success with an empty playlist removes previous membership; no stale false exclusions.
  fail=false;empty=true;await collector.refresh();assert.equal(db.prepare('SELECT count(*) n FROM excluded_playlist_videos').get().n,0);

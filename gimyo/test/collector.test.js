@@ -54,11 +54,11 @@ test('refresh stores flags, deduplicates comments and counts every API call', as
   assert.equal(f.orders.filter(([order, max]) => order === 'relevance' && max === 50).length, 4);
   assert.equal(f.orders.filter(([order, max]) => order === 'time' && max === 30).length, 4);
 });
-test('ensureFresh skips at 23 hours and collects at 25 hours', async t => {
+test('ensureFresh skips before the 15:00 KST boundary and collects after it', async t => {
   const f = setup(t); await f.collector.refresh(); const before = f.calls();
-  f.clock(initial + 23 * 3600e3); const skipped = await f.collector.ensureFresh();
+  f.clock(initial + 5 * 3600e3); const skipped = await f.collector.ensureFresh();
   assert.equal(f.calls(), before); assert.equal(skipped.stats.calls, 0);
-  f.clock(initial + 25 * 3600e3); const collected = await f.collector.ensureFresh();
+  f.clock(initial + 31 * 3600e3); const collected = await f.collector.ensureFresh();
   assert.equal(f.calls(), before + 10); assert.equal(collected.stats.calls, 10); // cached channel mapping saves resolution
 });
 test('purge removes >30 day cache but retains boundary and personal bookmarks', async t => {
@@ -127,7 +127,7 @@ test('concurrent refresh calls share one collection', async t => {
 });
 test('recreated collector uses the persisted successful collection time', async t => {
   const f = setup(t); await f.collector.refresh(); const count = f.calls();
-  const restarted = createCollector({ db: f.db, youtube: f.youtube, config: { defaultChannels: ['@test'] }, now: () => initial + 23 * 3600e3 });
+  const restarted = createCollector({ db: f.db, youtube: f.youtube, config: { defaultChannels: ['@test'] }, now: () => initial + 5 * 3600e3 });
   const result = await restarted.ensureFresh();
   assert.equal(result.stats.calls, 0); assert.equal(f.calls(), count);
 });

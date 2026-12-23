@@ -4,6 +4,9 @@ const { createHash } = require('node:crypto');
 const {runPipeline,loadRules}=require('./tag-pipeline');
 const exclusionProfiles = require('../default-channels').filter(c=>c.excludedPlaylistId);
 const DAY = 864e5;
+// Full collection is due once per day at 15:00 KST (06:00 UTC), shortly before the YouTube quota resets (16-17h KST),
+// so a quota failure is retried successfully soon after.
+const lastDueTime = ms => Math.floor((ms - 6 * 36e5) / DAY) * DAY + 6 * 36e5;
 class LoggedStorageError extends AppError {}
 const flag = value => value === true ? 1 : value === false ? 0 : null;
 
@@ -26,7 +29,7 @@ function createCollector({ db, youtube, config, now = Date.now, defaultChannels 
       if(!known||previous!==current) { save.run('collection_inputs',JSON.stringify(defaultChannels));save.run('collection_playlists',playlistState); }
     }
     return !compatible ||
-      !at || !Number.isFinite(Date.parse(at)) || Number(now()) - Date.parse(at) >= DAY;
+      !at || !Number.isFinite(Date.parse(at)) || Date.parse(at) < lastDueTime(Number(now()));
   }
   let pending = null;
   let queue = Promise.resolve();
